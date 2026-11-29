@@ -16,18 +16,35 @@ export default async function CheckoutPage({
     customer_id: string | null;
     service_id: string | null;
     staff_id: string | null;
+    start_time: string;
     appointment_services: { service_id: string }[] | null;
   } | null = null;
   if (appointmentId) {
     const { data } = await supabase
       .from("appointments")
-      .select("id, customer_id, service_id, staff_id, appointment_services(service_id)")
+      .select("id, customer_id, service_id, staff_id, start_time, appointment_services(service_id)")
       .eq("id", appointmentId)
       .maybeSingle();
     appointment = data;
   }
 
   const customerId = appointment?.customer_id ?? selectedCustomerId ?? "";
+
+  // 開單日期時間預設：補開以前的預約就用預約時間，其他用現在（台北時間，給 datetime-local 用的格式）
+  const toLocal = (d: Date) =>
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .format(d)
+      .replace(" ", "T");
+  const nowLocal = toLocal(new Date());
+  const apptLocal = appointment?.start_time ? toLocal(new Date(appointment.start_time)) : null;
+  const defaultOrderAt = apptLocal && apptLocal.slice(0, 10) < nowLocal.slice(0, 10) ? apptLocal : nowLocal;
 
   const [{ data: services }, { data: staffList }, customersResult, customerResult, vouchersResult, lastRecordResult] =
     await Promise.all([
@@ -117,6 +134,7 @@ export default async function CheckoutPage({
         initialServiceIds={initialServiceIds}
         defaultStaffId={appointment?.staff_id ?? ""}
         lastRecord={lastRecord}
+        defaultOrderAt={defaultOrderAt}
       />
     </main>
   );

@@ -51,6 +51,7 @@ export default function CheckoutForm({
   initialServiceIds,
   defaultStaffId,
   lastRecord,
+  defaultOrderAt,
 }: {
   services: CheckoutService[];
   vouchers: CheckoutVoucher[];
@@ -61,6 +62,7 @@ export default function CheckoutForm({
   initialServiceIds: string[];
   defaultStaffId: string;
   lastRecord: { date: string; content: string } | null;
+  defaultOrderAt: string;
 }) {
   const regular = services.filter((s) => !s.total_sessions);
   const packages = services.filter((s) => s.total_sessions);
@@ -91,6 +93,7 @@ export default function CheckoutForm({
   const [payTouched, setPayTouched] = useState(false);
   const [cashInput, setCashInput] = useState(0);
   const [transferInput, setTransferInput] = useState(0);
+  const [orderAt, setOrderAt] = useState(defaultOrderAt);
 
   const isPackageLine = (l: Line) =>
     !l.voucher_id && !!l.service_id && !!services.find((s) => s.id === l.service_id)?.total_sessions;
@@ -133,6 +136,7 @@ export default function CheckoutForm({
     customer_id: customerId || null,
     customer_name: customerId ? null : walkInName.trim() || null,
     staff_id: staffId || null,
+    created_at_local: orderAt,
     record: customerId ? record.trim() : "",
     cash,
     transfer,
@@ -154,6 +158,19 @@ export default function CheckoutForm({
   return (
     <form action={createOrder} className="flex flex-col gap-5">
       <input type="hidden" name="payload" value={payload} />
+
+      <section className="p-4 border border-primary-light rounded-xl bg-white">
+        <label className="block text-sm text-foreground/60 mb-1">
+          開單日期時間（補開以前的單可以改這裡）
+          <input
+            type="datetime-local"
+            value={orderAt}
+            onChange={(e) => setOrderAt(e.target.value)}
+            required
+            className="mt-1 block w-full border border-primary-light rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+          />
+        </label>
+      </section>
 
       <section className="p-4 border border-primary-light rounded-xl bg-white">
         <p className="text-sm text-foreground/60 mb-1">客人</p>

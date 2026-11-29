@@ -4,6 +4,7 @@ import { getLineProfile } from "@/lib/line";
 import RecordsPanel, { type RecordRow } from "./RecordsPanel";
 import MergeCustomerPanel from "./MergeCustomerPanel";
 import DeleteCustomerButton from "./DeleteCustomerButton";
+import OrdersList, { type OrderRow } from "../../orders/OrdersList";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { Phone, MessageSquare, CalendarPlus, ShoppingCart, ChevronLeft, Pencil } from "lucide-react";
 
@@ -71,7 +72,9 @@ export default async function MemberDetailPage({
       supabase.from("customers").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("orders")
-        .select("id, total, status, payment_method, created_at, order_items(service_name, price, quantity)")
+        .select(
+          "id, total, status, payment_method, created_at, order_items(service_id, service_name, price, quantity, unit_cost)"
+        )
         .eq("customer_id", id)
         .order("created_at", { ascending: false })
         .limit(300),
@@ -135,6 +138,31 @@ export default async function MemberDetailPage({
           })
           .slice(0, 5)
       : [];
+
+  // 消費紀錄分頁直接用訂單頁的清單元件，可以在這裡編輯、刪除訂單
+  const localFmt = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const orderRows: OrderRow[] = (orders ?? []).map((o) => {
+    const items = (o.order_items ?? []) as OrderRow["items"];
+    return {
+      id: o.id,
+      createdLabel: fmtDateTime(o.created_at),
+      createdLocal: localFmt.format(new Date(o.created_at)).replace(" ", "T"),
+      total: o.total,
+      status: o.status,
+      paymentMethod: o.payment_method,
+      customerName: customer.name ?? "",
+      phone: customer.phone ?? "",
+      items,
+      cost: items.reduce((sum, it) => sum + (it.unit_cost ?? 0) * it.quantity, 0),
+    };
+  });
 
   const paid = (orders ?? []).filter((o) => o.status === "paid");
   const totalSpent = paid.reduce((s, o) => s + o.total, 0);
@@ -269,35 +297,7 @@ export default async function MemberDetailPage({
 
       {activeTab === "records" && <RecordsPanel customerId={id} today={todayTaipei} records={records} />}
 
-      {activeTab === "orders" && (
-        <div className="flex flex-col gap-3">
-          {(orders ?? []).map((o) => (
-            <div key={o.id} className="p-4 border border-primary-light rounded-xl bg-white">
-              <div className="flex justify-between items-start mb-1">
-                <p className="text-xs text-foreground/50">{fmtDateTime(o.created_at)}</p>
-                <span
-                  className={`text-xs px-2 py-1 rounded-full ${
-                    o.status === "paid" ? "bg-primary-light text-primary-dark" : "bg-yellow-100 text-yellow-700"
-                  }`}
-                >
-                  {o.status === "paid"
-                    ? `已付款${o.payment_method ? `・${o.payment_method === "cash" ? "現金" : "匯款"}` : ""}`
-                    : "未付款"}
-                </span>
-              </div>
-              <ul className="text-sm text-foreground/70 mb-1">
-                {o.order_items?.map((it, idx) => (
-                  <li key={idx}>
-                    {it.service_name} x{it.quantity} — ${it.price * it.quantity}
-                  </li>
-                ))}
-              </ul>
-              <p className="font-bold">實收 ${o.total.toLocaleString()}</p>
-            </div>
-          ))}
-          {(orders ?? []).length === 0 && <p className="text-center text-foreground/50 py-6">還沒有消費紀錄</p>}
-        </div>
-      )}
+      {activeTab === "orders" && <OrdersList orders={orderRows} emptyText="還沒有消費紀錄" />}
 
       {activeTab === "vouchers" && (
         <div className="flex flex-col gap-3">
