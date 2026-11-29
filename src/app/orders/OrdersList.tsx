@@ -159,7 +159,13 @@ function OrderEditor({ order, onDone }: { order: OrderRow; onDone: () => void })
   );
 }
 
-export default function OrdersList({ orders }: { orders: OrderRow[] }) {
+export default function OrdersList({
+  orders,
+  emptyText = "這個月沒有符合的訂單",
+}: {
+  orders: OrderRow[];
+  emptyText?: string;
+}) {
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -276,7 +282,7 @@ export default function OrdersList({ orders }: { orders: OrderRow[] }) {
             </div>
           );
         })}
-        {filtered.length === 0 && <p className="text-center text-foreground/50 py-6">這個月沒有符合的訂單</p>}
+        {filtered.length === 0 && <p className="text-center text-foreground/50 py-6">{emptyText}</p>}
       </div>
     </div>
   );

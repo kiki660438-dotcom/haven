@@ -24,6 +24,7 @@ function refresh() {
   revalidatePath("/orders");
   revalidatePath("/revenue");
   revalidatePath("/members");
+  revalidatePath("/members/[id]", "page");
   revalidatePath("/dashboard");
 }
 
