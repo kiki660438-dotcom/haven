@@ -20,6 +20,7 @@ type OrderPayload = {
   customer_id: string | null;
   customer_name: string | null;
   staff_id: string | null;
+  created_at_local?: string;
   record?: string;
   cash: number;
   transfer: number;
@@ -48,6 +49,14 @@ export async function createOrder(formData: FormData) {
   const staff_id = payload.staff_id || null;
   const cash = int(payload.cash);
   const transfer = int(payload.transfer);
+
+  // 開單日期時間：可以在開單頁改（補開以前的單），沒填或格式不對就用現在
+  const orderLocal = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(payload.created_at_local ?? "")
+    ? payload.created_at_local!
+    : null;
+  const orderDate = orderLocal
+    ? orderLocal.slice(0, 10)
+    : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
 
   const lines = (payload.lines ?? []).map((l) => ({
     service_id: l.service_id || null,
@@ -151,7 +160,16 @@ export async function createOrder(formData: FormData) {
   const payment_method = payable === 0 ? null : cash >= transfer ? "cash" : "transfer";
   const { data: order, error } = await supabase
     .from("orders")
-    .insert({ appointment_id, customer_id, customer_name, staff_id, total: payable, status: "paid", payment_method })
+    .insert({
+      appointment_id,
+      customer_id,
+      customer_name,
+      staff_id,
+      total: payable,
+      status: "paid",
+      payment_method,
+      ...(orderLocal ? { created_at: `${orderLocal}:00+08:00` } : {}),
+    })
     .select("id")
     .single();
   if (error || !order) throw new Error("建立訂單失敗");
@@ -171,7 +189,7 @@ export async function createOrder(formData: FormData) {
   // 購買商品券方案時，自動建立商品券
   const packageLines = priced.filter((l) => l.isPackage && l.service);
   if (packageLines.length > 0 && customer_id) {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
+    const today = orderDate;
     // 記下每一行第一張新券的代碼，「今天先用一堂」要扣的就是它
     const firstCodeByLine = new Map<(typeof packageLines)[number], string>();
     const newVouchers = packageLines.flatMap((l) =>
@@ -223,7 +241,7 @@ export async function createOrder(formData: FormData) {
   // 這次的配方／服務紀錄存進客人資料（失敗不影響開單）
   const recordText = (payload.record ?? "").trim();
   if (recordText && customer_id) {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
+    const today = orderDate;
     const { error: recordError } = await supabase
       .from("customer_records")
       .insert({ customer_id, content: recordText, visit_date: today, order_id: order.id });
