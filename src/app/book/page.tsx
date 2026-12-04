@@ -7,6 +7,7 @@ import {
   getAvailableSlots,
   getClosedDates,
   getFullDayClosureInfo,
+  getFullyBookedDates,
   getMaxAdvanceBookingDate,
   verifyPhone,
   logoutCustomer,
@@ -72,6 +73,8 @@ export default async function BookPage({
     date ? getFullDayClosureInfo(date) : Promise.resolve(null),
     getClosedDates(minDate),
   ]);
+  // 月曆上把已經約滿的日期標灰（有選服務就照選的服務算，還沒選就用最短的服務算）
+  const fullDates = await getFullyBookedDates(minDate, maxDate, serviceIds, partySize);
 
   // 商品券方案（有堂數的服務）只在店內結帳銷售，加上被標記「不開放線上預約」的項目，線上預約選單都不顯示
   const services = allServices?.filter((s) => !s.total_sessions && !s.hide_from_booking);
@@ -260,7 +263,16 @@ export default async function BookPage({
 
         <div>
           <p className="text-sm mb-2 text-foreground/60">選擇日期 *</p>
-          <DatePicker name="date" min={minDate} max={maxDate} closed={closedDates} defaultValue={date} />
+          <DatePicker
+            name="date"
+            min={minDate}
+            max={maxDate}
+            closed={closedDates}
+            full={fullDates}
+            defaultValue={date}
+            autoSubmit
+          />
+          <p className="text-xs text-foreground/50 mt-2">先勾選服務，再點日期就會列出可預約的時段。</p>
         </div>
       </PendingGetForm>
 

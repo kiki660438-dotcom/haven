@@ -11,6 +11,7 @@ import {
   signCustomerToken,
 } from "@/lib/customer-identity";
 import { isNotificationOn, pushLineMessage } from "@/lib/line";
+import { fetchAllRows } from "@/lib/fetch-all";
 import { clampPartySize, earliestBookingDate, monthlyOpenMaxDate, parseMonthlyOpen } from "@/lib/booking-window";
 
 const OPEN_HOUR = 11;
@@ -37,6 +38,77 @@ export async function getServicesDuration(serviceIds: string[]) {
   return combinedDurationBuffer(data ?? []);
 }
 
+type LeaveRow = { all_day: boolean; start_time: string | null; end_time: string | null };
+type ApptRow = {
+  start_time: string;
+  buffer_minutes: number | null;
+  party_size: number | null;
+  services: ServiceDuration | ServiceDuration[] | null;
+  appointment_services: { services: ServiceDuration | ServiceDuration[] | null }[] | null;
+};
+
+// 一筆請假在某一天擋掉的時間（整天或某個時段）
+function leaveInterval(l: LeaveRow, date: string): BusyInterval {
+  if (l.all_day || !l.start_time || !l.end_time) {
+    return {
+      start: new Date(`${date}T00:00:00+08:00`).getTime(),
+      end: new Date(`${date}T23:59:59+08:00`).getTime(),
+    };
+  }
+  return {
+    start: new Date(`${date}T${l.start_time}+08:00`).getTime(),
+    end: new Date(`${date}T${l.end_time}+08:00`).getTime(),
+  };
+}
+
+// 一筆預約實際佔用的時間＝服務時長（多人 × 人數）＋緩衝時間
+function appointmentInterval(a: ApptRow): BusyInterval {
+  const linked = (a.appointment_services ?? [])
+    .map((row) => (Array.isArray(row.services) ? row.services[0] : row.services))
+    .filter((s): s is ServiceDuration => !!s);
+
+  let duration: number;
+  let serviceBuffer: number;
+  if (linked.length > 0) {
+    const combo = combinedDurationBuffer(linked);
+    duration = combo.duration;
+    serviceBuffer = combo.maxBuffer;
+  } else {
+    const service = Array.isArray(a.services) ? a.services[0] : a.services;
+    duration = service?.duration_minutes ?? 60;
+    serviceBuffer = service?.buffer_minutes ?? 0;
+  }
+
+  const start = new Date(a.start_time).getTime();
+  // 每筆預約可以自己覆寫緩衝時間（在「預約管理」設定），沒設過就用服務項目的預設值
+  const buffer = a.buffer_minutes ?? serviceBuffer;
+  // 多人同時預約時，設計師要一個一個做，占用時間＝人數 × 服務時長
+  const partySize = a.party_size ?? 1;
+  return { start, end: start + (duration * partySize + buffer) * 60_000 };
+}
+
+// 線上預約：某天每一個可以開始的時段，只要有一位設計師（busyLists 的其中一份）在
+// [開始, 開始＋時長] 之間沒有被擋住，就算可以約
+function openSlots(date: string, durationMs: number, busyLists: BusyInterval[][]) {
+  const dayOpen = new Date(`${date}T${String(OPEN_HOUR).padStart(2, "0")}:00:00+08:00`).getTime();
+  const dayClose = new Date(`${date}T${String(CLOSE_HOUR).padStart(2, "0")}:00:00+08:00`).getTime();
+
+  // 最晚可以「開始」的時間是打烊時間本身（例如6點還能接客），不要求服務要在打烊前做完——
+  // 只要客人是在打烊前上門，做多久都沒關係
+  const slots: string[] = [];
+  for (let slotStart = dayOpen; slotStart <= dayClose; slotStart += SLOT_STEP_MINUTES * 60_000) {
+    const slotEnd = slotStart + durationMs;
+    const freeSomewhere = busyLists.some((busy) => !overlaps(slotStart, slotEnd, busy));
+    if (freeSomewhere) {
+      const d = new Date(slotStart);
+      const hh = String((d.getUTCHours() + 8) % 24).padStart(2, "0");
+      const mm = String(d.getUTCMinutes()).padStart(2, "0");
+      slots.push(`${hh}:${mm}`);
+    }
+  }
+  return slots;
+}
+
 // 請假/排休會擋掉某位設計師（或全門店，staff_id 是 null）在指定日期整天或某個時段的空檔
 async function getLeaveIntervals(date: string, staffId?: string | null): Promise<BusyInterval[]> {
   let query = supabase
@@ -49,18 +121,7 @@ async function getLeaveIntervals(date: string, staffId?: string | null): Promise
 
   const { data } = await query;
 
-  return (data ?? []).map((l) => {
-    if (l.all_day || !l.start_time || !l.end_time) {
-      return {
-        start: new Date(`${date}T00:00:00+08:00`).getTime(),
-        end: new Date(`${date}T23:59:59+08:00`).getTime(),
-      };
-    }
-    return {
-      start: new Date(`${date}T${l.start_time}+08:00`).getTime(),
-      end: new Date(`${date}T${l.end_time}+08:00`).getTime(),
-    };
-  });
+  return (data ?? []).map((l) => leaveInterval(l, date));
 }
 
 // 某個時段一旦被預約走，實際佔用的時間＝服務時長＋緩衝時間，這段期間內都不能再被約
@@ -92,30 +153,7 @@ async function getBusyIntervals(
 
   const appointmentIntervals = (appointments ?? [])
     .filter((a) => a.id !== excludeAppointmentId)
-    .map((a) => {
-      const linked = (a.appointment_services ?? [])
-        .map((row) => (Array.isArray(row.services) ? row.services[0] : row.services))
-        .filter((s): s is ServiceDuration => !!s);
-
-      let duration: number;
-      let serviceBuffer: number;
-      if (linked.length > 0) {
-        const combo = combinedDurationBuffer(linked);
-        duration = combo.duration;
-        serviceBuffer = combo.maxBuffer;
-      } else {
-        const service = Array.isArray(a.services) ? a.services[0] : a.services;
-        duration = service?.duration_minutes ?? 60;
-        serviceBuffer = service?.buffer_minutes ?? 0;
-      }
-
-      const start = new Date(a.start_time).getTime();
-      // 每筆預約可以自己覆寫緩衝時間（在「預約管理」設定），沒設過就用服務項目的預設值
-      const buffer = a.buffer_minutes ?? serviceBuffer;
-      // 多人同時預約時，設計師要一個一個做，占用時間＝人數 × 服務時長
-      const partySize = a.party_size ?? 1;
-      return { start, end: start + (duration * partySize + buffer) * 60_000 };
-    });
+    .map((a) => appointmentInterval(a));
 
   return [...appointmentIntervals, ...leaveIntervals];
 }
@@ -258,24 +296,85 @@ export async function getAvailableSlots(
     busyLists = [await getBusyIntervals(date, null)];
   }
 
-  const dayOpen = new Date(`${date}T${String(OPEN_HOUR).padStart(2, "0")}:00:00+08:00`).getTime();
-  const dayClose = new Date(`${date}T${String(CLOSE_HOUR).padStart(2, "0")}:00:00+08:00`).getTime();
+  return openSlots(date, durationMs, busyLists);
+}
 
-  // 最晚可以「開始」的時間是打烊時間本身（例如6點還能接客），不要求服務要在打烊前做完——
-  // 只要客人是在打烊前上門，做多久都沒關係
-  const slots: string[] = [];
-  for (let slotStart = dayOpen; slotStart <= dayClose; slotStart += SLOT_STEP_MINUTES * 60_000) {
-    const slotEnd = slotStart + durationMs;
-    const freeSomewhere = busyLists.some((busy) => !overlaps(slotStart, slotEnd, busy));
-    if (freeSomewhere) {
-      const d = new Date(slotStart);
-      const hh = String((d.getUTCHours() + 8) % 24).padStart(2, "0");
-      const mm = String(d.getUTCMinutes()).padStart(2, "0");
-      slots.push(`${hh}:${mm}`);
-    }
+// 預約頁月曆用：from～to 之間「已經約滿」的日期（任何設計師都排不進去），標成灰色不能點。
+// 有選服務就用選的服務算；還沒選就用「最短的那一項服務」算——連最短的都排不進去才算約滿。
+// 一次把整段期間的預約和請假抓回來在記憶體算，不用每一天各查一次
+export async function getFullyBookedDates(
+  from: string,
+  to: string,
+  serviceIds: string[],
+  partySize = 1
+): Promise<string[]> {
+  if (from > to) return [];
+
+  let durationMin: number;
+  if (serviceIds.length > 0) {
+    const { duration, maxBuffer } = await getServicesDuration(serviceIds);
+    if (duration === 0) return [];
+    durationMin = duration * clampPartySize(partySize) + maxBuffer;
+  } else {
+    const { data: services } = await supabase
+      .from("services")
+      .select("duration_minutes, buffer_minutes, total_sessions, hide_from_booking");
+    const bookable = (services ?? []).filter((s) => !s.total_sessions && !s.hide_from_booking);
+    if (bookable.length === 0) return [];
+    durationMin = Math.min(...bookable.map((s) => (s.duration_minutes ?? 60) + (s.buffer_minutes ?? 0)));
+  }
+  const durationMs = durationMin * 60_000;
+
+  const [appointments, { data: leaves }, activeStaffIds] = await Promise.all([
+    fetchAllRows((rangeFrom, rangeTo) =>
+      supabase
+        .from("appointments")
+        .select(
+          "id, start_time, staff_id, buffer_minutes, party_size, services(duration_minutes, buffer_minutes), appointment_services(services(duration_minutes, buffer_minutes))"
+        )
+        .neq("status", "cancelled")
+        .gte("start_time", `${from}T00:00:00+08:00`)
+        .lte("start_time", `${to}T23:59:59+08:00`)
+        .order("start_time")
+        .order("id")
+        .range(rangeFrom, rangeTo)
+    ),
+    supabase
+      .from("staff_leave")
+      .select("staff_id, start_date, end_date, all_day, start_time, end_time")
+      .lte("start_date", to)
+      .gte("end_date", from),
+    getActiveStaffIds(),
+  ]);
+
+  const dayKey = (iso: string) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date(iso));
+  const apptsByDay = new Map<string, typeof appointments>();
+  for (const a of appointments) {
+    const k = dayKey(a.start_time);
+    if (!apptsByDay.has(k)) apptsByDay.set(k, []);
+    apptsByDay.get(k)!.push(a);
   }
 
-  return slots;
+  const full: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    const dayAppts = apptsByDay.get(date) ?? [];
+    const dayLeaves = (leaves ?? []).filter((l) => l.start_date <= date && l.end_date >= date);
+
+    // 跟 getBusyIntervals 一樣：每位設計師只看自己的預約＋自己的請假＋全門店請假；
+    // 沒有在職設計師時，就看全部預約＋全門店請假
+    const staffKeys: (string | null)[] = activeStaffIds.length > 0 ? activeStaffIds : [null];
+    const busyLists = staffKeys.map((staffId) => [
+      ...dayAppts.filter((a) => (staffId ? a.staff_id === staffId : true)).map((a) => appointmentInterval(a)),
+      ...dayLeaves
+        .filter((l) => l.staff_id === null || (staffId !== null && l.staff_id === staffId))
+        .map((l) => leaveInterval(l, date)),
+    ]);
+
+    if (openSlots(date, durationMs, busyLists).length === 0) full.push(date);
+  }
+  return full;
 }
 
 // 後台代客預約給員工自己用的，跟線上預約不一樣：員工可能評估過，知道緩衝時段裡其實可以同時
