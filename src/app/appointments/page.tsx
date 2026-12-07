@@ -68,9 +68,9 @@ type ServiceRow = {
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; date?: string; success?: string }>;
+  searchParams: Promise<{ filter?: string; date?: string; success?: string; checkout?: string }>;
 }) {
-  const { filter, date, success } = await searchParams;
+  const { filter, date, success, checkout } = await searchParams;
   const activeFilter = date ? "date" : filter ?? "upcoming";
 
   const supabase = await createClient();
@@ -212,6 +212,14 @@ export default async function AppointmentsPage({
       {success && (
         <div className="mb-4 p-4 rounded-xl bg-primary-light text-primary-dark">
           預約建立成功！
+        </div>
+      )}
+      {checkout && (
+        <div className="mb-4 p-4 rounded-xl bg-primary-light text-primary-dark">
+          開單完成！可以接著幫下一位開單。
+          <Link href="/orders" className="ml-2 underline">
+            查看訂單
+          </Link>
         </div>
       )}
 
