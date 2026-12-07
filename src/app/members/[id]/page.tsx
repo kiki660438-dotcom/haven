@@ -97,6 +97,11 @@ export default async function MemberDetailPage({
         .order("created_at", { ascending: false }),
     ]);
 
+  const { data: serviceRows } =
+    activeTab === "orders"
+      ? await supabase.from("services").select("id, name, price").order("name")
+      : { data: [] as { id: string; name: string; price: number }[] };
+
   const records: RecordRow[] = (recordRows ?? []).map((r) => ({
     id: r.id,
     visitDate: r.visit_date,
@@ -297,7 +302,7 @@ export default async function MemberDetailPage({
 
       {activeTab === "records" && <RecordsPanel customerId={id} today={todayTaipei} records={records} />}
 
-      {activeTab === "orders" && <OrdersList orders={orderRows} emptyText="還沒有消費紀錄" />}
+      {activeTab === "orders" && <OrdersList orders={orderRows} services={serviceRows ?? []} emptyText="還沒有消費紀錄" />}
 
       {activeTab === "vouchers" && (
         <div className="flex flex-col gap-3">

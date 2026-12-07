@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { Search, Pencil, Trash2, Plus, X } from "lucide-react";
 import { markOrderPaid } from "../checkout/actions";
 import { updateOrder, deleteOrder, type OrderActionState } from "./actions";
+import ItemNameInput, { type ServicePick } from "./ItemNameInput";
 
 export type OrderItem = {
   service_id: string | null;
@@ -28,7 +29,15 @@ export type OrderRow = {
 
 const field = "border border-primary-light rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:border-primary";
 
-function OrderEditor({ order, onDone }: { order: OrderRow; onDone: () => void }) {
+function OrderEditor({
+  order,
+  services,
+  onDone,
+}: {
+  order: OrderRow;
+  services: ServicePick[];
+  onDone: () => void;
+}) {
   const [items, setItems] = useState<OrderItem[]>(order.items.map((i) => ({ ...i })));
   const [total, setTotal] = useState(order.total);
   const [method, setMethod] = useState<"cash" | "transfer" | "none">(
@@ -70,11 +79,12 @@ function OrderEditor({ order, onDone }: { order: OrderRow; onDone: () => void })
         <p className="text-xs text-foreground/50">消費項目（單價是折扣後的實際價格）</p>
         {items.map((it, idx) => (
           <div key={idx} className="flex items-center gap-1.5">
-            <input
+            <ItemNameInput
               value={it.service_name}
-              onChange={(e) => patch(idx, { service_name: e.target.value })}
-              placeholder="項目名稱"
-              className={`${field} flex-1 min-w-0`}
+              services={services}
+              className={field}
+              onType={(name) => patch(idx, { service_name: name, service_id: null })}
+              onPick={(s) => patch(idx, { service_name: s.name, service_id: s.id, price: s.price })}
             />
             <input
               type="number"
@@ -161,9 +171,11 @@ function OrderEditor({ order, onDone }: { order: OrderRow; onDone: () => void })
 
 export default function OrdersList({
   orders,
+  services = [],
   emptyText = "這個月沒有符合的訂單",
 }: {
   orders: OrderRow[];
+  services?: ServicePick[];
   emptyText?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -278,7 +290,7 @@ export default function OrdersList({
                   刪除後無法復原。商品券堂數不會自動退還，如果這筆有扣堂或買商品券，請到商品券頁面調整。
                 </p>
               )}
-              {editingId === o.id && <OrderEditor order={o} onDone={() => setEditingId(null)} />}
+              {editingId === o.id && <OrderEditor order={o} services={services} onDone={() => setEditingId(null)} />}
             </div>
           );
         })}
