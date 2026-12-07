@@ -260,7 +260,11 @@ export async function createOrder(formData: FormData) {
   revalidatePath("/vouchers");
   revalidatePath("/revenue");
   revalidatePath("/members");
-  redirect("/orders?success=1");
+  revalidatePath("/dashboard");
+  // 開完單回到預約管理，方便接著幫下一位開單：補開以前的單回「未開單」分頁，其他回「今天」
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
+  const tab = orderDate < todayKey ? "unbilled" : "today";
+  redirect(`/appointments?filter=${tab}&checkout=1`);
 }
 
 export async function markOrderPaid(id: string, payment_method: "cash" | "transfer") {
