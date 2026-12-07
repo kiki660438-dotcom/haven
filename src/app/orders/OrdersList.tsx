@@ -54,9 +54,16 @@ function OrderEditor({
     null
   );
 
-  const itemSum = items.reduce((s, i) => s + i.price * i.quantity, 0);
+  const sumOf = (list: OrderItem[]) => list.reduce((s, i) => s + i.price * i.quantity, 0);
+  const itemSum = sumOf(items);
+  // 改項目時，實收金額跟著增減同樣的差額（原本商品券抵掉的部分會保留），之後還是可以手動改實收
+  const changeItems = (next: OrderItem[]) => {
+    const delta = sumOf(next) - itemSum;
+    setItems(next);
+    if (delta !== 0) setTotal((t) => Math.max(0, t + delta));
+  };
   const patch = (idx: number, p: Partial<OrderItem>) =>
-    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...p } : it)));
+    changeItems(items.map((it, i) => (i === idx ? { ...it, ...p } : it)));
 
   const payload = JSON.stringify({ created_at_local: local, total, payment_method: method, items });
 
@@ -105,7 +112,7 @@ function OrderEditor({
             />
             <button
               type="button"
-              onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+              onClick={() => changeItems(items.filter((_, i) => i !== idx))}
               aria-label="刪除這項"
               className="p-1 text-foreground/40 hover:text-red-500"
             >
@@ -115,7 +122,7 @@ function OrderEditor({
         ))}
         <button
           type="button"
-          onClick={() => setItems((prev) => [...prev, { service_id: null, service_name: "", price: 0, quantity: 1, unit_cost: null }])}
+          onClick={() => changeItems([...items, { service_id: null, service_name: "", price: 0, quantity: 1, unit_cost: null }])}
           className="self-start inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-primary-light text-primary-dark"
         >
           <Plus size={12} /> 加一項
