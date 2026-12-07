@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase-server";
+import MonthlyLedger from "../components/MonthlyLedger";
 
 function monthStartTaipei() {
   const dateStr = new Intl.DateTimeFormat("en-CA", {
@@ -6,12 +7,6 @@ function monthStartTaipei() {
   }).format(new Date());
   const monthStr = dateStr.slice(0, 7);
   return `${monthStr}-01T00:00:00+08:00`;
-}
-
-function dayKeyTaipei(iso: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(
-    new Date(iso)
-  );
 }
 
 async function fetchAllOrders(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -42,7 +37,14 @@ async function fetchAllOrders(supabase: Awaited<ReturnType<typeof createClient>>
   return all;
 }
 
-export default async function RevenuePage() {
+export default async function RevenuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const currentMonth = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date()).slice(0, 7);
+  const { month: monthParam } = await searchParams;
+  const month = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : currentMonth;
   const monthStart = monthStartTaipei();
 
   const supabase = await createClient();
@@ -68,19 +70,6 @@ export default async function RevenuePage() {
   const transferRevenue = paidOrders
     .filter((o) => o.payment_method === "transfer")
     .reduce((sum, o) => sum + o.total, 0);
-
-  const byDay = new Map<string, { cash: number; transfer: number; total: number }>();
-  for (const o of paidOrders) {
-    const day = dayKeyTaipei(o.created_at);
-    const entry = byDay.get(day) ?? { cash: 0, transfer: 0, total: 0 };
-    entry.total += o.total;
-    if (o.payment_method === "cash") entry.cash += o.total;
-    if (o.payment_method === "transfer") entry.transfer += o.total;
-    byDay.set(day, entry);
-  }
-  const dailyRevenue = Array.from(byDay.entries())
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .slice(0, 14);
 
   const byService = new Map<string, number>();
   for (const o of paidOrders) {
@@ -139,36 +128,7 @@ export default async function RevenuePage() {
         </div>
       </div>
 
-      <h2 className="font-semibold mb-3">日營業額（近 14 天）</h2>
-      <div className="overflow-x-auto mb-8">
-      <table className="w-full text-left border-collapse bg-white rounded-xl overflow-hidden">
-        <thead>
-          <tr className="border-b border-primary-light bg-primary-light">
-            <th className="py-2 px-3">日期</th>
-            <th className="px-3">現金</th>
-            <th className="px-3">匯款</th>
-            <th className="px-3">當日總計</th>
-          </tr>
-        </thead>
-        <tbody>
-          {dailyRevenue.map(([day, v]) => (
-            <tr key={day} className="border-b border-primary-light/60">
-              <td className="py-2 px-3">{day}</td>
-              <td className="px-3">${v.cash}</td>
-              <td className="px-3">${v.transfer}</td>
-              <td className="px-3 font-semibold">${v.total}</td>
-            </tr>
-          ))}
-          {dailyRevenue.length === 0 && (
-            <tr>
-              <td colSpan={4} className="py-6 px-3 text-center text-foreground/50">
-                還沒有已付款的訂單資料
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      </div>
+      <MonthlyLedger month={month} currentMonth={currentMonth} basePath="/revenue" />
 
       <h2 className="font-semibold mb-3">服務項目營業額排行</h2>
       <div className="flex flex-col gap-2">
