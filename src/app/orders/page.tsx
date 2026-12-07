@@ -44,6 +44,7 @@ export default async function OrdersPage({
   const next = shiftMonth(month, 1);
 
   const supabase = await createClient();
+  const { data: serviceRows } = await supabase.from("services").select("id, name, price").order("name");
   const { data } = await supabase
     .from("orders")
     .select(
@@ -131,7 +132,7 @@ export default async function OrdersPage({
         </div>
       </div>
 
-      <OrdersList key={month} orders={orders} />
+      <OrdersList key={month} orders={orders} services={serviceRows ?? []} />
     </main>
   );
 }
