@@ -154,9 +154,18 @@ function OrderEditor({
         </label>
       </div>
       {itemSum !== total && (
-        <p className="text-xs text-foreground/50">
-          項目合計 ${itemSum.toLocaleString()}，實收 ${total.toLocaleString()}（用商品券抵的部分不算在實收裡是正常的）。
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-foreground/50">
+            項目合計 ${itemSum.toLocaleString()}，實收 ${total.toLocaleString()}（用商品券抵的部分不算在實收裡是正常的）。
+          </p>
+          <button
+            type="button"
+            onClick={() => setTotal(itemSum)}
+            className="text-xs px-2.5 py-1 rounded-lg border border-primary-light text-primary-dark hover:bg-primary-light touch-manipulation"
+          >
+            實收改成項目合計 ${itemSum.toLocaleString()}
+          </button>
+        </div>
       )}
 
       <div className="flex items-center gap-3">
