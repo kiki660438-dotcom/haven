@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase-server";
 import MonthlyLedger from "../components/MonthlyLedger";
+import { paymentSplit } from "@/lib/payment";
 
 function monthStartTaipei() {
   const dateStr = new Intl.DateTimeFormat("en-CA", {
@@ -16,6 +17,8 @@ async function fetchAllOrders(supabase: Awaited<ReturnType<typeof createClient>>
     total: number;
     status: string;
     payment_method: string | null;
+    cash_amount: number | null;
+    transfer_amount: number | null;
     created_at: string;
     order_items: { service_name: string; price: number; quantity: number; unit_cost: number | null }[];
   }[] = [];
@@ -24,7 +27,7 @@ async function fetchAllOrders(supabase: Awaited<ReturnType<typeof createClient>>
     const { data, error } = await supabase
       .from("orders")
       .select(
-        "total, status, payment_method, created_at, order_items(service_name, price, quantity, unit_cost)"
+        "total, status, payment_method, cash_amount, transfer_amount, created_at, order_items(service_name, price, quantity, unit_cost)"
       )
       .range(from, from + pageSize - 1);
 
@@ -64,12 +67,8 @@ export default async function RevenuePage({
   const totalCost = paidOrders.reduce((sum, o) => sum + orderCost(o), 0);
   const grossProfit = totalRevenue - totalCost;
 
-  const cashRevenue = paidOrders
-    .filter((o) => o.payment_method === "cash")
-    .reduce((sum, o) => sum + o.total, 0);
-  const transferRevenue = paidOrders
-    .filter((o) => o.payment_method === "transfer")
-    .reduce((sum, o) => sum + o.total, 0);
+  const cashRevenue = paidOrders.reduce((sum, o) => sum + paymentSplit(o).cash, 0);
+  const transferRevenue = paidOrders.reduce((sum, o) => sum + paymentSplit(o).transfer, 0);
 
   const byService = new Map<string, number>();
   for (const o of paidOrders) {

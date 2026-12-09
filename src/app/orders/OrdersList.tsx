@@ -5,6 +5,7 @@ import { Search, Pencil, Trash2, Plus, X } from "lucide-react";
 import { markOrderPaid } from "../checkout/actions";
 import { updateOrder, deleteOrder, type OrderActionState } from "./actions";
 import ItemNameInput, { type ServicePick } from "./ItemNameInput";
+import { paymentLabel, paymentSplit } from "@/lib/payment";
 
 export type OrderItem = {
   service_id: string | null;
@@ -21,6 +22,8 @@ export type OrderRow = {
   total: number;
   status: string;
   paymentMethod: string | null;
+  cashAmount: number | null;
+  transferAmount: number | null;
   customerName: string;
   phone: string;
   items: OrderItem[];
@@ -40,9 +43,22 @@ function OrderEditor({
 }) {
   const [items, setItems] = useState<OrderItem[]>(order.items.map((i) => ({ ...i })));
   const [total, setTotal] = useState(order.total);
-  const [method, setMethod] = useState<"cash" | "transfer" | "none">(
-    order.paymentMethod === "cash" ? "cash" : order.paymentMethod === "transfer" ? "transfer" : "none"
+  const initialSplit = paymentSplit({
+    total: order.total,
+    payment_method: order.paymentMethod,
+    cash_amount: order.cashAmount,
+    transfer_amount: order.transferAmount,
+  });
+  const [method, setMethod] = useState<"cash" | "transfer" | "split" | "none">(
+    initialSplit.cash > 0 && initialSplit.transfer > 0
+      ? "split"
+      : order.paymentMethod === "cash"
+        ? "cash"
+        : order.paymentMethod === "transfer"
+          ? "transfer"
+          : "none"
   );
+  const [cashPart, setCashPart] = useState(initialSplit.cash);
   const [local, setLocal] = useState(order.createdLocal);
 
   const [state, formAction, pending] = useActionState<OrderActionState, FormData>(
@@ -65,7 +81,7 @@ function OrderEditor({
   const patch = (idx: number, p: Partial<OrderItem>) =>
     changeItems(items.map((it, i) => (i === idx ? { ...it, ...p } : it)));
 
-  const payload = JSON.stringify({ created_at_local: local, total, payment_method: method, items });
+  const payload = JSON.stringify({ created_at_local: local, total, payment_method: method, cash: cashPart, items });
 
   return (
     <form action={formAction} className="mt-3 pt-3 border-t border-primary-light flex flex-col gap-3">
@@ -144,15 +160,35 @@ function OrderEditor({
           付款方式
           <select
             value={method}
-            onChange={(e) => setMethod(e.target.value as "cash" | "transfer" | "none")}
+            onChange={(e) => setMethod(e.target.value as "cash" | "transfer" | "split" | "none")}
             className={`${field} block w-full bg-white`}
           >
             <option value="cash">現金</option>
             <option value="transfer">匯款</option>
+            <option value="split">現金＋匯款</option>
             <option value="none">不收費／無</option>
           </select>
         </label>
       </div>
+      {method === "split" && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/60">
+          <label className="flex items-center gap-1">
+            現金
+            <input
+              type="number"
+              min={0}
+              max={total}
+              value={cashPart}
+              onChange={(e) => setCashPart(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+              className={`${field} w-24 text-right`}
+            />
+          </label>
+          <span>
+            ＋ 匯款 <strong>${Math.max(0, total - cashPart).toLocaleString()}</strong>（實收減現金）
+          </span>
+          {cashPart > total && <span className="text-red-500">現金不能超過實收金額</span>}
+        </div>
+      )}
       {itemSum !== total && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-foreground/50">
@@ -237,7 +273,7 @@ export default function OrdersList({
                   }`}
                 >
                   {o.status === "paid"
-                    ? `已付款${o.paymentMethod ? `・${o.paymentMethod === "cash" ? "現金" : "匯款"}` : ""}`
+                    ? `已付款${o.paymentMethod ? `・${paymentLabel({ total: o.total, payment_method: o.paymentMethod, cash_amount: o.cashAmount, transfer_amount: o.transferAmount })}` : ""}`
                     : "未付款"}
                 </span>
               </div>

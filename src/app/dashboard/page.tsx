@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase-server";
 import { updateAppointmentStatus } from "../appointments/actions";
 import MonthlyLedger from "../components/MonthlyLedger";
+import { paymentSplit } from "@/lib/payment";
 
 function todayRangeTaipei() {
   const dateStr = new Intl.DateTimeFormat("en-CA", {
@@ -51,7 +52,7 @@ export default async function DashboardPage({
       .eq("status", "pending"),
     supabase
       .from("orders")
-      .select("total, status, payment_method")
+      .select("total, status, payment_method, cash_amount, transfer_amount")
       .gte("created_at", start)
       .lte("created_at", end),
   ]);
@@ -63,10 +64,8 @@ export default async function DashboardPage({
       .reduce((sum, o) => sum + o.total, 0) ?? 0;
 
   const paidToday = todayOrders?.filter((o) => o.status === "paid") ?? [];
-  const todayCash = paidToday.filter((o) => o.payment_method === "cash").reduce((sum, o) => sum + o.total, 0);
-  const todayTransfer = paidToday
-    .filter((o) => o.payment_method === "transfer")
-    .reduce((sum, o) => sum + o.total, 0);
+  const todayCash = paidToday.reduce((sum, o) => sum + paymentSplit(o).cash, 0);
+  const todayTransfer = paidToday.reduce((sum, o) => sum + paymentSplit(o).transfer, 0);
 
   const cards = [
     { label: "今日預約", value: todayAppointmentList?.length ?? 0 },
