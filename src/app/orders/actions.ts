@@ -2,13 +2,15 @@
 
 import { createClient } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
+import { majorityMethod } from "@/lib/payment";
 
 export type OrderActionState = { ok: boolean; error?: string } | null;
 
 type EditPayload = {
   created_at_local: string;
   total: number;
-  payment_method: "cash" | "transfer" | "none";
+  payment_method: "cash" | "transfer" | "split" | "none";
+  cash?: number;
   items: {
     service_id: string | null;
     service_name: string;
@@ -59,13 +61,25 @@ export async function updateOrder(
   }
 
   const total = int(payload.total);
-  const method = payload.payment_method === "cash" || payload.payment_method === "transfer" ? payload.payment_method : null;
+  // 付款方式：現金／匯款／現金＋匯款（填現金多少，剩下算匯款）／不收費
+  let cashAmount = 0;
+  let transferAmount = 0;
+  if (payload.payment_method === "cash") cashAmount = total;
+  else if (payload.payment_method === "transfer") transferAmount = total;
+  else if (payload.payment_method === "split") {
+    cashAmount = int(payload.cash);
+    if (cashAmount > total) return { ok: false, error: "現金不能超過實收金額" };
+    transferAmount = total - cashAmount;
+  }
+  const method = payload.payment_method === "none" ? null : majorityMethod(cashAmount, transferAmount);
 
   const supabase = await createClient();
   const update: Record<string, unknown> = {
     created_at: `${payload.created_at_local}:00+08:00`,
     total,
     payment_method: method,
+    cash_amount: cashAmount,
+    transfer_amount: transferAmount,
   };
   // 選了現金或匯款，就視為已收款；選「不收費」則維持原本狀態
   if (method) update.status = "paid";

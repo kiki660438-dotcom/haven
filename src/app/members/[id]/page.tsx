@@ -73,7 +73,7 @@ export default async function MemberDetailPage({
       supabase
         .from("orders")
         .select(
-          "id, total, status, payment_method, created_at, order_items(service_id, service_name, price, quantity, unit_cost)"
+          "id, total, status, payment_method, cash_amount, transfer_amount, created_at, order_items(service_id, service_name, price, quantity, unit_cost)"
         )
         .eq("customer_id", id)
         .order("created_at", { ascending: false })
@@ -162,6 +162,8 @@ export default async function MemberDetailPage({
       total: o.total,
       status: o.status,
       paymentMethod: o.payment_method,
+      cashAmount: o.cash_amount,
+      transferAmount: o.transfer_amount,
       customerName: customer.name ?? "",
       phone: customer.phone ?? "",
       items,

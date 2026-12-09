@@ -158,6 +158,9 @@ export async function createOrder(formData: FormData) {
   }
 
   const payment_method = payable === 0 ? null : cash >= transfer ? "cash" : "transfer";
+  // 現金、匯款分開存，同一張單兩種都收時帳才對得起來（付款方式欄位仍記金額多的那種）
+  const cash_amount = payable === 0 ? 0 : cash;
+  const transfer_amount = payable === 0 ? 0 : transfer;
   const { data: order, error } = await supabase
     .from("orders")
     .insert({
@@ -168,6 +171,8 @@ export async function createOrder(formData: FormData) {
       total: payable,
       status: "paid",
       payment_method,
+      cash_amount,
+      transfer_amount,
       ...(orderLocal ? { created_at: `${orderLocal}:00+08:00` } : {}),
     })
     .select("id")
@@ -269,9 +274,16 @@ export async function createOrder(formData: FormData) {
 
 export async function markOrderPaid(id: string, payment_method: "cash" | "transfer") {
   const supabase = await createClient();
+  const { data: order } = await supabase.from("orders").select("total").eq("id", id).maybeSingle();
+  const total = order?.total ?? 0;
   await supabase
     .from("orders")
-    .update({ status: "paid", payment_method })
+    .update({
+      status: "paid",
+      payment_method,
+      cash_amount: payment_method === "cash" ? total : 0,
+      transfer_amount: payment_method === "transfer" ? total : 0,
+    })
     .eq("id", id);
   revalidatePath("/orders");
   revalidatePath("/revenue");

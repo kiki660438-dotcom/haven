@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase-server";
 import { fetchAllRows } from "@/lib/fetch-all";
+import { paymentLabel, paymentSplit } from "@/lib/payment";
 
 // "2026-10" 加減幾個月
 function shiftMonth(month: string, delta: number) {
@@ -27,7 +28,7 @@ export default async function MonthlyLedger({
   const monthOrders = await fetchAllRows((from, to) =>
     supabase
       .from("orders")
-      .select("id, total, payment_method, created_at, customer_name, customers(name), order_items(service_name, price, quantity)")
+      .select("id, total, payment_method, cash_amount, transfer_amount, created_at, customer_name, customers(name), order_items(service_name, price, quantity)")
       .eq("status", "paid")
       .gte("created_at", `${month}-01T00:00:00+08:00`)
       .lt("created_at", `${shiftMonth(month, 1)}-01T00:00:00+08:00`)
@@ -36,12 +37,8 @@ export default async function MonthlyLedger({
       .range(from, to)
   );
   const monthRevenue = monthOrders.reduce((sum, o) => sum + o.total, 0);
-  const monthCash = monthOrders
-    .filter((o) => o.payment_method === "cash")
-    .reduce((sum, o) => sum + o.total, 0);
-  const monthTransfer = monthOrders
-    .filter((o) => o.payment_method === "transfer")
-    .reduce((sum, o) => sum + o.total, 0);
+  const monthCash = monthOrders.reduce((sum, o) => sum + paymentSplit(o).cash, 0);
+  const monthTransfer = monthOrders.reduce((sum, o) => sum + paymentSplit(o).transfer, 0);
   // 沒記付款方式的（例如舊資料、只扣商品券 $0 的單）
   const monthOther = monthRevenue - monthCash - monthTransfer;
   const [monthY, monthM] = month.split("-").map(Number);
@@ -67,8 +64,8 @@ export default async function MonthlyLedger({
       day,
       list,
       total: list.reduce((s, o) => s + o.total, 0),
-      cash: list.filter((o) => o.payment_method === "cash").reduce((s, o) => s + o.total, 0),
-      transfer: list.filter((o) => o.payment_method === "transfer").reduce((s, o) => s + o.total, 0),
+      cash: list.reduce((s, o) => s + paymentSplit(o).cash, 0),
+      transfer: list.reduce((s, o) => s + paymentSplit(o).transfer, 0),
     }));
 
   return (
@@ -166,7 +163,7 @@ export default async function MonthlyLedger({
                           <span className="whitespace-nowrap">
                             ${o.total.toLocaleString()}
                             <span className="text-xs text-foreground/50 ml-1">
-                              {o.payment_method === "cash" ? "現金" : o.payment_method === "transfer" ? "匯款" : "未記錄"}
+                              {paymentLabel(o)}
                             </span>
                           </span>
                         </div>

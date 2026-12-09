@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase-server";
 import OrdersList, { type OrderRow } from "./OrdersList";
+import { paymentSplit } from "@/lib/payment";
 
 function taipeiMonthNow() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date()).slice(0, 7);
@@ -48,7 +49,7 @@ export default async function OrdersPage({
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, total, status, payment_method, customer_name, created_at, customers(name, phone), order_items(service_id, service_name, price, quantity, unit_cost)"
+      "id, total, status, payment_method, cash_amount, transfer_amount, customer_name, created_at, customers(name, phone), order_items(service_id, service_name, price, quantity, unit_cost)"
     )
     .gte("created_at", `${month}-01T00:00:00+08:00`)
     .lt("created_at", `${next}-01T00:00:00+08:00`)
@@ -64,6 +65,8 @@ export default async function OrdersPage({
       total: o.total,
       status: o.status,
       paymentMethod: o.payment_method,
+      cashAmount: o.cash_amount,
+      transferAmount: o.transfer_amount,
       customerName: customer?.name ?? o.customer_name ?? "",
       phone: customer?.phone ?? "",
       items,
@@ -73,8 +76,10 @@ export default async function OrdersPage({
 
   const paid = orders.filter((o) => o.status === "paid");
   const revenue = paid.reduce((s, o) => s + o.total, 0);
-  const cash = paid.filter((o) => o.paymentMethod === "cash").reduce((s, o) => s + o.total, 0);
-  const transfer = paid.filter((o) => o.paymentMethod === "transfer").reduce((s, o) => s + o.total, 0);
+  const splitOf = (o: OrderRow) =>
+    paymentSplit({ total: o.total, payment_method: o.paymentMethod, cash_amount: o.cashAmount, transfer_amount: o.transferAmount });
+  const cash = paid.reduce((s, o) => s + splitOf(o).cash, 0);
+  const transfer = paid.reduce((s, o) => s + splitOf(o).transfer, 0);
 
   const [y, m] = month.split("-");
 
