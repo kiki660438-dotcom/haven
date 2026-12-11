@@ -125,7 +125,7 @@ export default async function CheckoutPage({
 
       <CheckoutForm
         key={`${appointmentId ?? ""}-${customerId}`}
-        services={services ?? []}
+        services={(services ?? []).map((s) => ({ ...s, name: s.name ?? "", price: s.price ?? 0 }))}
         vouchers={vouchersResult.data ?? []}
         staffList={staffList ?? []}
         appointmentId={appointment?.id ?? ""}
