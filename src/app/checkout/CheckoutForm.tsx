@@ -37,7 +37,7 @@ function groupServices(services: CheckoutService[]) {
 }
 
 const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
-const money = (n: number) => `$${n.toLocaleString()}`;
+const money = (n: number | null | undefined) => `$${(Number(n) || 0).toLocaleString()}`;
 const inputCls =
   "w-full border border-primary-light rounded-lg px-2 py-1.5 text-sm text-right focus:outline-none focus:border-primary";
 

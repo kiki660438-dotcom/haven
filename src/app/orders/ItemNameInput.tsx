@@ -21,7 +21,7 @@ export default function ItemNameInput({
 }) {
   const [open, setOpen] = useState(false);
   const q = value.trim().toLowerCase();
-  const matches = q ? services.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 8) : [];
+  const matches = q ? services.filter((s) => (s.name ?? "").toLowerCase().includes(q)).slice(0, 8) : [];
 
   return (
     <div className="relative flex-1 min-w-0">
@@ -46,13 +46,13 @@ export default function ItemNameInput({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                onPick(s);
+                onPick({ ...s, price: s.price ?? 0 });
                 setOpen(false);
               }}
               className="block w-full text-left px-3 py-2 text-sm hover:bg-primary-light touch-manipulation"
             >
               {s.name}
-              <span className="text-foreground/50 ml-2">${s.price.toLocaleString()}</span>
+              <span className="text-foreground/50 ml-2">${(s.price ?? 0).toLocaleString()}</span>
             </button>
           ))}
         </div>
