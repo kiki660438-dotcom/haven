@@ -2,8 +2,35 @@ import { createClient } from "@/lib/supabase-server";
 import { fetchAllRows } from "@/lib/fetch-all";
 import CustomerPicker from "./CustomerPicker";
 import CheckoutForm from "./CheckoutForm";
+import FormErrorBoundary from "./FormErrorBoundary";
+import { Suspense } from "react";
+import { unstable_rethrow } from "next/navigation";
 
-export default async function CheckoutPage({
+// 正式環境會把伺服器的錯誤訊息藏起來（只剩錯誤代碼），開單頁出錯時查不到原因。
+// 這裡把錯誤接住、直接顯示訊息（只有登入的員工看得到這頁），截圖就能知道是哪裡壞了
+export default async function CheckoutPage(props: {
+  searchParams: Promise<{ appointment?: string; customer_id?: string; error?: string }>;
+}) {
+  try {
+    return await renderCheckout(props);
+  } catch (e) {
+    // redirect()、動態頁面判斷這類 Next 內部用的錯誤要繼續往外丟
+    unstable_rethrow(e);
+    const err = e instanceof Error ? e : new Error(String(e));
+    console.error("checkout page failed", err);
+    return (
+      <main className="max-w-2xl mx-auto p-4 sm:p-8">
+        <h1 className="text-2xl font-bold text-primary-dark mb-3">開單頁出錯了</h1>
+        <p className="text-sm text-foreground/70 mb-3">請把這個畫面截圖給 Claude，下面是錯誤的詳細內容：</p>
+        <pre className="text-xs whitespace-pre-wrap break-all p-3 rounded-lg bg-gray-50 text-foreground/70">
+          {`${err.name}: ${err.message}\n${(err.stack ?? "").split("\n").slice(1, 8).join("\n")}`}
+        </pre>
+      </main>
+    );
+  }
+}
+
+async function renderCheckout({
   searchParams,
 }: {
   searchParams: Promise<{ appointment?: string; customer_id?: string; error?: string }>;
@@ -123,6 +150,9 @@ export default async function CheckoutPage({
         </form>
       )}
 
+      {/* Suspense：表單在伺服器端出錯時改由瀏覽器重畫，錯誤會被 FormErrorBoundary 接住並顯示 */}
+      <Suspense fallback={<p className="text-sm text-foreground/50">載入中…</p>}>
+      <FormErrorBoundary>
       <CheckoutForm
         key={`${appointmentId ?? ""}-${customerId}`}
         services={(services ?? []).map((s) => ({ ...s, name: s.name ?? "", price: s.price ?? 0 }))}
@@ -136,6 +166,8 @@ export default async function CheckoutPage({
         lastRecord={lastRecord}
         defaultOrderAt={defaultOrderAt}
       />
+      </FormErrorBoundary>
+      </Suspense>
     </main>
   );
 }
