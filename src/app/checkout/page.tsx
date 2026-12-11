@@ -118,9 +118,23 @@ async function renderCheckout({
       ? [appointment.service_id]
       : [];
 
+  // 最近開單頁的伺服器錯誤（instrumentation.ts 記下來的真正訊息），出錯時截圖用
+  const recentErrors = (globalThis.__havenRecentErrors ?? []).filter((e) => e.path.startsWith("/checkout"));
+
   return (
     <main className="max-w-2xl mx-auto p-4 sm:p-8">
       <h1 className="text-2xl font-bold text-primary-dark mb-6">開單結帳</h1>
+
+      {recentErrors.length > 0 && (
+        <details className="mb-4 p-3 rounded-xl bg-gray-50 text-xs text-foreground/70">
+          <summary className="cursor-pointer">最近的開單錯誤紀錄（{recentErrors.length} 筆，出錯時請展開截圖給 Claude）</summary>
+          {recentErrors.slice(0, 3).map((e) => (
+            <pre key={e.time + e.digest} className="mt-2 whitespace-pre-wrap break-all">
+              {`${e.time} ${e.path}\n代碼 ${e.digest ?? "-"}\n${e.message}\n${e.stack ?? ""}`}
+            </pre>
+          ))}
+        </details>
+      )}
 
       {error && (
         <div className="mb-4 p-4 rounded-xl bg-red-50 text-red-600 text-sm">{decodeURIComponent(error)}</div>

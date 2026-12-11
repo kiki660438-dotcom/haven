@@ -18,7 +18,9 @@ export default class FormErrorBoundary extends Component<{ children: ReactNode }
         <p className="font-semibold mb-2">開單表單出錯了，請把這個畫面截圖給 Claude：</p>
         <pre className="text-xs whitespace-pre-wrap break-all">
           {`${error.name}: ${error.message}\n${(error.stack ?? "").split("\n").slice(1, 8).join("\n")}`}
+          {"digest" in error && error.digest ? `\n錯誤代碼：${String(error.digest)}` : ""}
         </pre>
+        <p className="text-xs mt-2">請按瀏覽器的重新整理一次，再展開上面「最近的開單錯誤紀錄」截圖。</p>
       </div>
     );
   }
