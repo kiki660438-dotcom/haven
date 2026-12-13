@@ -161,23 +161,30 @@ export async function createOrder(formData: FormData) {
   // 現金、匯款分開存，同一張單兩種都收時帳才對得起來（付款方式欄位仍記金額多的那種）
   const cash_amount = payable === 0 ? 0 : cash;
   const transfer_amount = payable === 0 ? 0 : transfer;
-  const { data: order, error } = await supabase
+  const baseOrder = {
+    appointment_id,
+    customer_id,
+    customer_name,
+    staff_id,
+    total: payable,
+    status: "paid",
+    payment_method,
+    ...(orderLocal ? { created_at: `${orderLocal}:00+08:00` } : {}),
+  };
+  let { data: order, error } = await supabase
     .from("orders")
-    .insert({
-      appointment_id,
-      customer_id,
-      customer_name,
-      staff_id,
-      total: payable,
-      status: "paid",
-      payment_method,
-      cash_amount,
-      transfer_amount,
-      ...(orderLocal ? { created_at: `${orderLocal}:00+08:00` } : {}),
-    })
+    .insert({ ...baseOrder, cash_amount, transfer_amount })
     .select("id")
     .single();
-  if (error || !order) throw new Error("建立訂單失敗");
+  // 資料庫還沒有 cash_amount / transfer_amount 欄位（或還沒重新載入）時，先用舊的方式存，開單不能卡住
+  if (error && /cash_amount|transfer_amount/.test(error.message)) {
+    console.error("orders insert without split amounts", error);
+    ({ data: order, error } = await supabase.from("orders").insert(baseOrder).select("id").single());
+  }
+  if (error || !order) {
+    console.error("createOrder insert failed", error);
+    fail(appointment_id, "建立訂單失敗：" + (error?.message ?? "沒有回傳訂單"));
+  }
 
   await supabase.from("order_items").insert(itemRows.map((i) => ({ ...i, order_id: order.id })));
 
@@ -219,7 +226,7 @@ export async function createOrder(formData: FormData) {
       .from("vouchers")
       .insert(newVouchers)
       .select("id, code");
-    if (voucherError) throw new Error("建立商品券失敗：" + voucherError.message);
+    if (voucherError) fail(appointment_id, "訂單已建立，但建立商品券失敗：" + voucherError.message);
 
     // 買了馬上用一堂：扣新券 1 堂，並在訂單裡留一筆「今日使用一堂」（不收費）
     for (const l of packageLines) {
@@ -276,7 +283,7 @@ export async function markOrderPaid(id: string, payment_method: "cash" | "transf
   const supabase = await createClient();
   const { data: order } = await supabase.from("orders").select("total").eq("id", id).maybeSingle();
   const total = order?.total ?? 0;
-  await supabase
+  const { error } = await supabase
     .from("orders")
     .update({
       status: "paid",
@@ -285,6 +292,9 @@ export async function markOrderPaid(id: string, payment_method: "cash" | "transf
       transfer_amount: payment_method === "transfer" ? total : 0,
     })
     .eq("id", id);
+  if (error && /cash_amount|transfer_amount/.test(error.message)) {
+    await supabase.from("orders").update({ status: "paid", payment_method }).eq("id", id);
+  }
   revalidatePath("/orders");
   revalidatePath("/revenue");
   revalidatePath("/members");
