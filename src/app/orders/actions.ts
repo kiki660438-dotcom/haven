@@ -84,7 +84,15 @@ export async function updateOrder(
   // 選了現金或匯款，就視為已收款；選「不收費」則維持原本狀態
   if (method) update.status = "paid";
 
-  const { error } = await supabase.from("orders").update(update).eq("id", id);
+  let { error } = await supabase.from("orders").update(update).eq("id", id);
+  // 資料庫還沒有現金／匯款金額欄位時，先只更新其他欄位
+  if (error && /cash_amount|transfer_amount/.test(error.message)) {
+    console.error("orders update without split amounts", error);
+    const { cash_amount: _c, transfer_amount: _t, ...rest } = update;
+    void _c;
+    void _t;
+    ({ error } = await supabase.from("orders").update(rest).eq("id", id));
+  }
   if (error) return { ok: false, error: `更新失敗：${error.message}` };
 
   await supabase.from("order_items").delete().eq("order_id", id);
