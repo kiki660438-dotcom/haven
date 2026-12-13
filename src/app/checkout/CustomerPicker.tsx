@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type Customer = { id: string; name: string; phone: string | null };
 
+function normalize(text: string) {
+  return text.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+
 export default function CustomerPicker({
   customers,
   name,
@@ -34,12 +38,21 @@ export default function CustomerPicker({
     else form.submit();
   };
 
+  // 搜尋時不管空白、全形半形、大小寫，電話也不管有沒有打「-」；
+  // 名字開頭就符合的排前面，最多列 20 位（原本只列 8 位，常見的字會找不到要的人）
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalize(query);
     if (!q) return [];
-    return customers
-      .filter((c) => c.name.toLowerCase().includes(q) || (c.phone ?? "").includes(q))
-      .slice(0, 8);
+    const qDigits = query.replace(/[^0-9]/g, "");
+    const scored: { c: Customer; score: number }[] = [];
+    for (const c of customers) {
+      const name = normalize(c.name ?? "");
+      const phone = (c.phone ?? "").replace(/[^0-9]/g, "");
+      if (name.startsWith(q)) scored.push({ c, score: 0 });
+      else if (name.includes(q)) scored.push({ c, score: 1 });
+      else if (qDigits.length >= 3 && phone.includes(qDigits)) scored.push({ c, score: 2 });
+    }
+    return scored.sort((a, b) => a.score - b.score).slice(0, 20).map((x) => x.c);
   }, [query, customers]);
 
   useEffect(() => {
