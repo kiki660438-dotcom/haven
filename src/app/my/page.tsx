@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { CalendarDays, Receipt, Scissors, Ticket } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { verifyCustomerToken, CUSTOMER_COOKIE } from "@/lib/customer-identity";
+import { getCurrentCustomer } from "@/lib/current-customer";
 import {
   verifyPhone,
   logoutCustomer,
@@ -81,8 +80,7 @@ export default async function MyPage({
   }>;
 }) {
   const { error, success, reschedule, r_date, tab } = await searchParams;
-  const cookieStore = await cookies();
-  const identity = verifyCustomerToken(cookieStore.get(CUSTOMER_COOKIE)?.value);
+  const identity = await getCurrentCustomer();
 
   const lineLoginUrl = `/api/line/login?returnTo=${encodeURIComponent("/my")}`;
 
