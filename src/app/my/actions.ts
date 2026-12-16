@@ -4,8 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { cookies } from "next/headers";
-import { verifyCustomerToken, CUSTOMER_COOKIE } from "@/lib/customer-identity";
+import { getCurrentCustomer } from "@/lib/current-customer";
 import { notifyOwner } from "@/lib/line";
 import { findAvailableStaff, getServicesDuration } from "../book/actions";
 import { earliestBookingDate } from "@/lib/booking-window";
@@ -34,8 +33,7 @@ async function describeAppointment(customerId: string, serviceIds: string[]) {
 }
 
 export async function cancelMyAppointment(appointmentId: string) {
-  const cookieStore = await cookies();
-  const identity = verifyCustomerToken(cookieStore.get(CUSTOMER_COOKIE)?.value);
+  const identity = await getCurrentCustomer();
   if (!identity) return;
 
   const { data: before } = await supabase
@@ -75,8 +73,7 @@ export async function cancelMyAppointment(appointmentId: string) {
 }
 
 export async function rescheduleMyAppointment(appointmentId: string, formData: FormData) {
-  const cookieStore = await cookies();
-  const identity = verifyCustomerToken(cookieStore.get(CUSTOMER_COOKIE)?.value);
+  const identity = await getCurrentCustomer();
   if (!identity) redirect("/my");
 
   const date = formData.get("date") as string;

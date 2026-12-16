@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { supabase } from "@/lib/supabase";
-import { verifyCustomerToken, CUSTOMER_COOKIE } from "@/lib/customer-identity";
+import { getCurrentCustomer } from "@/lib/current-customer";
 import {
   createBooking,
   getAvailableSlots,
@@ -59,9 +58,10 @@ export default async function BookPage({
     date?: string;
     staff_id?: string;
     people?: string;
+    message?: string;
   }>;
 }) {
-  const { success, error, service_id, date, staff_id, people } = await searchParams;
+  const { success, error, service_id, date, staff_id, people, message } = await searchParams;
   const partySize = clampPartySize(people);
   const serviceIds = service_id ? (Array.isArray(service_id) ? service_id : [service_id]) : [];
 
@@ -90,8 +90,7 @@ export default async function BookPage({
       ? await getAvailableSlots(serviceIds, date, staff_id, partySize)
       : null;
 
-  const cookieStore = await cookies();
-  const identity = verifyCustomerToken(cookieStore.get(CUSTOMER_COOKIE)?.value);
+  const identity = await getCurrentCustomer();
 
   const returnTo = `/book?${buildQuery(serviceIds, date ?? "", staff_id, partySize)}`;
   const lineLoginUrl = `/api/line/login?returnTo=${encodeURIComponent(returnTo)}`;
@@ -140,6 +139,17 @@ export default async function BookPage({
       {error === "no_identity" && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
           請填寫姓名與電話，或使用 LINE 帳號驗證身份。
+        </div>
+      )}
+      {error === "relogin" && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
+          找不到您的會員資料，請重新用電話或 LINE 驗證身份後再送出預約。
+        </div>
+      )}
+      {error === "failed" && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
+          預約沒有送出成功，請再試一次；如果一直失敗，請直接用 LINE 跟我們預約。
+          {message ? <span className="block text-xs mt-1 opacity-70">（{message}）</span> : null}
         </div>
       )}
       {error === "line_login" && (

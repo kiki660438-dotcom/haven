@@ -505,7 +505,12 @@ export async function createBooking(formData: FormData) {
   const requestedStaffId = (formData.get("staff_id") as string) || null;
   const note = ((formData.get("note") as string) || "").trim() || null;
   const partySize = clampPartySize(formData.get("people"));
-  const query = `service_id=${service_ids.join(",")}&date=${date}&people=${partySize}`;
+  // 服務可以複選，要用重複的 service_id 帶回去（逗號串起來頁面讀不懂，選好的服務會不見）
+  const params = new URLSearchParams();
+  for (const id of service_ids) params.append("service_id", id);
+  params.set("date", date ?? "");
+  params.set("people", String(partySize));
+  const query = params.toString();
 
   if (!customer_id) {
     redirect(`/book?${query}&error=no_identity`);
@@ -569,7 +574,10 @@ export async function createBooking(formData: FormData) {
     .single();
 
   if (error || !appointment) {
-    redirect(`/book?${query}&error=conflict`);
+    console.error("createBooking insert failed", error);
+    // 客人資料不存在（例如被合併掉、手機還記著舊的）：請客人重新驗證身份
+    if (error?.code === "23503") redirect(`/book?${query}&error=relogin`);
+    redirect(`/book?${query}&error=failed&message=${encodeURIComponent(error?.message ?? "")}`);
   }
 
   if (service_ids.length > 1) {
