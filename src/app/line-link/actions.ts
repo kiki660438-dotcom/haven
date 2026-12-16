@@ -83,24 +83,3 @@ export async function linkLineByPhone(formData: FormData) {
   if (!newId) redirect("/line-link?error=failed");
   await finishLogin(newId, pending.displayName, pending.returnTo);
 }
-
-// 沒有台灣手機的客人：照原本的方式，只用 LINE 建立客人資料
-export async function skipLineLink() {
-  const pending = await readPending();
-  if (!pending) redirect("/line-link?error=expired");
-
-  const { data: alreadyId } = await supabase.rpc("find_customer_id_by_line_user_id", {
-    p_line_user_id: pending.userId,
-  });
-  if (alreadyId) await finishLogin(alreadyId, pending.displayName, pending.returnTo);
-
-  const { error } = await supabase
-    .from("customers")
-    .insert({ name: pending.displayName, line_user_id: pending.userId });
-  if (error) redirect("/line-link?error=failed");
-  const { data: newId } = await supabase.rpc("find_customer_id_by_line_user_id", {
-    p_line_user_id: pending.userId,
-  });
-  if (!newId) redirect("/line-link?error=failed");
-  await finishLogin(newId, pending.displayName, pending.returnTo);
-}

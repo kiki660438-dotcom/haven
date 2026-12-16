@@ -12,6 +12,7 @@ import {
 } from "@/lib/customer-identity";
 import { isNotificationOn, pushLineMessage } from "@/lib/line";
 import { fetchAllRows } from "@/lib/fetch-all";
+import { normalizePhone } from "@/lib/phone";
 import { clampPartySize, earliestBookingDate, monthlyOpenMaxDate, parseMonthlyOpen } from "@/lib/booking-window";
 
 const OPEN_HOUR = 11;
@@ -406,15 +407,19 @@ export async function getStaffSlots(serviceIds: string[], date: string, staffId?
 
 export async function verifyPhone(formData: FormData) {
   const name = (formData.get("name") as string)?.trim();
-  const phone = (formData.get("phone") as string)?.trim();
+  // 一定要是手機號碼（09 開頭 10 碼，+886 也可以）；亂打的字（例如把名字打在電話欄）不能過
+  const phone = normalizePhone((formData.get("phone") as string) ?? "");
   const birthday = (formData.get("birthday") as string) || null;
   const gender = (formData.get("gender") as string) || null;
   const service_id = (formData.get("service_id") as string) || "";
   const date = (formData.get("date") as string) || "";
   const returnTo = (formData.get("return_to") as string) || `/book?service_id=${service_id}&date=${date}`;
 
-  if (!name || !phone) {
+  if (!name) {
     redirect(`${returnTo}${returnTo.includes("?") ? "&" : "?"}error=no_identity`);
+  }
+  if (!phone) {
+    redirect(`${returnTo}${returnTo.includes("?") ? "&" : "?"}error=phone`);
   }
 
   const { data: existingId } = await supabase.rpc("find_customer_id_by_phone", {
@@ -514,6 +519,15 @@ export async function createBooking(formData: FormData) {
 
   if (!customer_id) {
     redirect(`/book?${query}&error=no_identity`);
+  }
+
+  // 一定要有手機號碼才能預約（店家才知道是誰）；查不到這位客人表示要重新驗證
+  const { data: who, error: whoError } = await supabase.rpc("get_customer_name_phone", {
+    p_customer_id: customer_id,
+  });
+  if (!whoError) {
+    if (!who || who.length === 0) redirect(`/book?${query}&error=relogin`);
+    if (!normalizePhone(who[0].phone ?? "")) redirect(`/book?${query}&error=need_phone`);
   }
 
   if (service_ids.length === 0) {

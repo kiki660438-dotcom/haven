@@ -124,7 +124,7 @@ export default async function MyPage({
           </form>
 
           <a href={lineLoginUrl} className="text-center text-sm underline text-primary-dark">
-            沒有台灣手機號碼？點此使用 LINE 帳號登入
+            也可以用 LINE 帳號登入（第一次需要輸入手機號碼）
           </a>
         </div>
       </main>
