@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CalendarDays, Receipt, Scissors, Ticket } from "lucide-react";
+import { CalendarDays, Receipt, Scissors, Ticket, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getCurrentCustomer } from "@/lib/current-customer";
 import {
@@ -9,7 +9,7 @@ import {
   getClosedDates,
   getMaxAdvanceBookingDate,
 } from "../book/actions";
-import { cancelMyAppointment, rescheduleMyAppointment } from "./actions";
+import { cancelMyAppointment, rescheduleMyAppointment, updateMyProfile } from "./actions";
 import TimeSlotOption from "../components/TimeSlotOption";
 import SubmitButton from "../components/SubmitButton";
 import PendingGetForm from "../components/PendingGetForm";
@@ -77,9 +77,10 @@ export default async function MyPage({
     reschedule?: string;
     r_date?: string;
     tab?: string;
+    saved?: string;
   }>;
 }) {
-  const { error, success, reschedule, r_date, tab } = await searchParams;
+  const { error, success, reschedule, r_date, tab, saved } = await searchParams;
   const identity = await getCurrentCustomer();
 
   const lineLoginUrl = `/api/line/login?returnTo=${encodeURIComponent("/my")}`;
@@ -144,7 +145,12 @@ export default async function MyPage({
         .limit(50)
     : Promise.resolve({ data: null });
 
-  const [{ data: appointments }, { data: vouchers }, { data: orders }] = await Promise.all([
+  // 「我的資料」：用管理金鑰讀這位客人自己的資料（沒有金鑰就不顯示這個分頁）
+  const profilePromise = admin
+    ? admin.from("customers").select("name, phone, birthday, gender").eq("id", identity.customerId).maybeSingle()
+    : Promise.resolve({ data: null });
+
+  const [{ data: appointments }, { data: vouchers }, { data: orders }, { data: profile }] = await Promise.all([
     supabase
       .from("appointments")
       .select(
@@ -158,6 +164,7 @@ export default async function MyPage({
       .eq("customer_id", identity.customerId)
       .order("purchased_at", { ascending: false }),
     ordersPromise,
+    profilePromise,
   ]);
 
   const now = Date.now();
@@ -177,6 +184,7 @@ export default async function MyPage({
     { key: "appointments", label: "預約", icon: CalendarDays },
     { key: "vouchers", label: "商品券", icon: Ticket },
     ...(hasOrders ? [{ key: "orders", label: "消費紀錄", icon: Receipt }] : []),
+    ...(profile ? [{ key: "profile", label: "我的資料", icon: UserRound }] : []),
   ];
   const activeTab = reschedule
     ? "appointments"
@@ -496,6 +504,66 @@ export default async function MyPage({
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {/* 我的資料 */}
+      {activeTab === "profile" && profile && (
+        <section>
+          <h2 className="text-base font-semibold mb-3 px-1">我的資料</h2>
+          {saved && (
+            <div className="mb-3 p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-sm">已儲存 ✓</div>
+          )}
+          {error === "profile_name" && (
+            <div className="mb-3 p-3 rounded-2xl bg-red-50 text-red-600 text-sm">姓名不能空白。</div>
+          )}
+          {(error === "profile_failed" || error === "profile_unavailable") && (
+            <div className="mb-3 p-3 rounded-2xl bg-red-50 text-red-600 text-sm">
+              儲存失敗，請再試一次，或直接跟店家說要修改的地方。
+            </div>
+          )}
+          <form action={updateMyProfile} className={`${CARD} p-5 flex flex-col gap-4`}>
+            <label className="flex flex-col gap-1 text-sm text-foreground/60">
+              姓名（請填完整姓名）
+              <input
+                name="name"
+                defaultValue={profile.name ?? ""}
+                required
+                maxLength={40}
+                className="border border-primary-light rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary"
+              />
+            </label>
+            <div className="flex flex-col gap-1 text-sm text-foreground/60">
+              手機號碼
+              <p className="px-3 py-2 rounded-lg bg-gray-50 text-foreground">{profile.phone || "－"}</p>
+              <span className="text-xs text-foreground/45">要更改手機號碼請直接聯絡店家。</span>
+            </div>
+            <div className="flex gap-3">
+              <label className="flex-1 flex flex-col gap-1 text-sm text-foreground/60">
+                生日
+                <input
+                  name="birthday"
+                  type="date"
+                  defaultValue={profile.birthday ?? ""}
+                  className="border border-primary-light rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary"
+                />
+              </label>
+              <label className="flex-1 flex flex-col gap-1 text-sm text-foreground/60">
+                性別
+                <select
+                  name="gender"
+                  defaultValue={profile.gender ?? ""}
+                  className="border border-primary-light rounded-lg px-3 py-2 text-foreground bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value=""></option>
+                  <option value="female">女</option>
+                  <option value="male">男</option>
+                  <option value="other">不透露</option>
+                </select>
+              </label>
+            </div>
+            <SubmitButton pendingText="儲存中…">儲存</SubmitButton>
+          </form>
         </section>
       )}
 

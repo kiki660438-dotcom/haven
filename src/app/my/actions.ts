@@ -8,6 +8,9 @@ import { getCurrentCustomer } from "@/lib/current-customer";
 import { notifyOwner } from "@/lib/line";
 import { findAvailableStaff, getServicesDuration } from "../book/actions";
 import { earliestBookingDate } from "@/lib/booking-window";
+import { cookies } from "next/headers";
+import { getAdminClient } from "@/lib/supabase-admin";
+import { CUSTOMER_COOKIE, CUSTOMER_COOKIE_MAX_AGE, signCustomerToken } from "@/lib/customer-identity";
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString("zh-TW", {
@@ -142,4 +145,41 @@ export async function rescheduleMyAppointment(appointmentId: string, formData: F
   revalidatePath("/appointments");
   revalidatePath("/appointments/calendar");
   redirect("/my?success=reschedule");
+}
+
+// 客人在會員中心自己修改姓名、生日、性別。電話不開放自己改（電話是辨認客人的依據）。
+// 只用伺服器端的管理金鑰、而且只改「已驗簽 cookie 裡的這位客人」，客人沒辦法改到別人的資料
+export async function updateMyProfile(formData: FormData) {
+  const identity = await getCurrentCustomer();
+  if (!identity) redirect("/my");
+
+  const name = String(formData.get("name") ?? "").trim().slice(0, 40);
+  const birthdayRaw = String(formData.get("birthday") ?? "");
+  const birthday = /^\d{4}-\d{2}-\d{2}$/.test(birthdayRaw) ? birthdayRaw : null;
+  const genderRaw = String(formData.get("gender") ?? "");
+  const gender = ["male", "female", "other"].includes(genderRaw) ? genderRaw : null;
+  if (!name) redirect("/my?tab=profile&error=profile_name");
+
+  const admin = getAdminClient();
+  if (!admin) redirect("/my?tab=profile&error=profile_unavailable");
+
+  const { error } = await admin.from("customers").update({ name, birthday, gender }).eq("id", identity.customerId);
+  if (error) {
+    console.error("updateMyProfile failed", error);
+    redirect("/my?tab=profile&error=profile_failed");
+  }
+
+  // 名字改了，記住的登入資料也要換成新名字
+  const cookieStore = await cookies();
+  cookieStore.set(CUSTOMER_COOKIE, signCustomerToken(identity.customerId, name), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    maxAge: CUSTOMER_COOKIE_MAX_AGE,
+    path: "/",
+  });
+  revalidatePath("/my");
+  revalidatePath("/customers");
+  revalidatePath("/members");
+  redirect("/my?tab=profile&saved=1");
 }
