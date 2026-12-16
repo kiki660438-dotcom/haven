@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { LINE_PENDING_COOKIE, verifyLinePending } from "@/lib/customer-identity";
 import SubmitButton from "../components/SubmitButton";
-import { linkLineByPhone, skipLineLink } from "./actions";
+import { linkLineByPhone } from "./actions";
 
 const ERRORS: Record<string, string> = {
   phone: "電話號碼格式不對，請輸入 09 開頭的 10 碼手機號碼。",
@@ -56,11 +56,9 @@ export default async function LineLinkPage({
         <SubmitButton pendingText="連結中…">確認</SubmitButton>
       </form>
 
-      <form action={skipLineLink} className="mt-6 text-center">
-        <button type="submit" className="text-sm text-foreground/50 underline">
-          沒有台灣手機號碼？略過這一步
-        </button>
-      </form>
+      <p className="mt-6 text-center text-xs text-foreground/50">
+        線上預約需要手機號碼，店家才知道是誰預約；沒有台灣手機號碼的話，請直接用 LINE 跟我們預約。
+      </p>
     </main>
   );
 }

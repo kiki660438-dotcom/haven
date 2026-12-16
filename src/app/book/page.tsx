@@ -11,6 +11,7 @@ import {
   verifyPhone,
   logoutCustomer,
 } from "./actions";
+import { addPhoneForCurrentCustomer } from "./phone-actions";
 import { ChevronDown } from "lucide-react";
 import TimeSlotOption from "../components/TimeSlotOption";
 import SubmitButton from "../components/SubmitButton";
@@ -139,6 +140,21 @@ export default async function BookPage({
       {error === "no_identity" && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
           請填寫姓名與電話，或使用 LINE 帳號驗證身份。
+        </div>
+      )}
+      {error === "phone" && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
+          手機號碼格式不對，請輸入 09 開頭的 10 碼手機號碼。
+        </div>
+      )}
+      {error === "phone_failed" && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
+          手機號碼儲存失敗，請再試一次，或直接用 LINE 跟我們預約。
+        </div>
+      )}
+      {error === "need_phone" && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
+          預約前需要先填手機號碼，請在下方補上後再送出。
         </div>
       )}
       {error === "relogin" && (
@@ -307,7 +323,10 @@ export default async function BookPage({
             />
             <input
               name="phone"
-              placeholder="電話 *"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="手機號碼 *（例如 0912345678）"
               required
               className="border border-primary-light rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
             />
@@ -341,7 +360,7 @@ export default async function BookPage({
             href={lineLoginUrl}
             className="text-center text-sm underline text-primary-dark"
           >
-            沒有台灣手機號碼？點此使用 LINE 帳號登入
+            也可以用 LINE 帳號登入（第一次需要輸入手機號碼）
           </a>
         </div>
       )}
@@ -362,7 +381,29 @@ export default async function BookPage({
         </div>
       )}
 
-      {slots && identity && (
+      {slots && identity && !identity.phone && (
+        <form
+          action={addPhoneForCurrentCustomer}
+          className="flex flex-col gap-3 p-5 mb-4 border border-primary-light rounded-xl bg-white"
+        >
+          <p className="text-sm text-foreground/70">
+            預約前請先補上您的手機號碼（只需要一次），店家才知道是誰預約。如果您之前來過，請填當時留的號碼。
+          </p>
+          <input type="hidden" name="return_to" value={returnTo} />
+          <input
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            required
+            placeholder="手機號碼，例如 0912345678"
+            className="border border-primary-light rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
+          />
+          <SubmitButton pendingText="儲存中…">確認手機號碼</SubmitButton>
+        </form>
+      )}
+
+      {slots && identity && identity.phone && (
         <form
           action={createBooking}
           className="flex flex-col gap-4 p-5 border border-primary-light rounded-xl bg-white"

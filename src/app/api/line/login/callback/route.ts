@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   });
 
   // 這個 LINE 還沒連到任何客人：先不要直接建新客人（老客人會變成兩筆、看不到消費紀錄和商品券），
-  // 改成請客人輸入電話，連到原本的會員資料；沒有台灣手機的再選「略過」建立新資料
+  // 改成請客人輸入電話，連到原本的會員資料（一定要輸入電話才能預約，店家才知道是誰）
   if (!existingId) {
     const pending = NextResponse.redirect(`${origin}/line-link`);
     pending.cookies.set(
