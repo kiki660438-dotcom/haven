@@ -3,6 +3,7 @@ import { getMaxAdvanceBookingDate } from "../book/actions";
 import { parseMonthlyOpen } from "@/lib/booking-window";
 import { updateBookingWindow, updateNotifications } from "./actions";
 import { getPushQuota } from "@/lib/line";
+import { checkAdminKey } from "@/lib/admin-key-check";
 
 function todayTaipei() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
@@ -35,12 +36,28 @@ export default async function SettingsPage({
   const monthly = parseMonthlyOpen(get("booking_monthly_open"));
   const days = get("booking_max_advance_days") || "30";
   const mode = fixed ? "fixed" : monthly ? "monthly" : "rolling";
-  const [maxDate, quota] = await Promise.all([getMaxAdvanceBookingDate(), getPushQuota()]);
+  const [maxDate, quota, adminKey] = await Promise.all([getMaxAdvanceBookingDate(), getPushQuota(), checkAdminKey()]);
   const on = (k: string) => get(k) === "on";
 
   return (
     <main className="max-w-xl mx-auto p-8">
       <h1 className="text-2xl font-bold text-primary-dark mb-6">系統設定</h1>
+
+      {/* 系統檢查：管理金鑰（會員中心的「消費紀錄」「我的資料」、合併客人自動對應都要用到） */}
+      <section
+        className={`mb-6 p-4 rounded-xl text-sm ${adminKey.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}
+      >
+        <p className="font-semibold mb-1">系統檢查：管理金鑰 {adminKey.ok ? "✓ 正常" : "✗ 有問題"}</p>
+        {adminKey.lines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        {!adminKey.ok && (
+          <p className="mt-2 text-xs opacity-80">
+            沒有正常的話，客人的會員中心不會出現「消費紀錄」「我的資料」。請到 Vercel 的環境變數把
+            SUPABASE_SERVICE_ROLE_KEY 換成 Supabase 的 service_role（secret）金鑰，再重新部署。
+          </p>
+        )}
+      </section>
 
       {success && (
         <div className="mb-6 p-4 rounded-xl bg-primary-light text-primary-dark">已儲存！</div>
