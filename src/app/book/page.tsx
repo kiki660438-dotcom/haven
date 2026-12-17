@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { getCurrentCustomer } from "@/lib/current-customer";
+import { getAdminClient } from "@/lib/supabase-admin";
 import {
   createBooking,
   getAvailableSlots,
@@ -60,9 +61,10 @@ export default async function BookPage({
     staff_id?: string;
     people?: string;
     message?: string;
+    linked?: string;
   }>;
 }) {
-  const { success, error, service_id, date, staff_id, people, message } = await searchParams;
+  const { success, error, service_id, date, staff_id, people, message, linked } = await searchParams;
   const partySize = clampPartySize(people);
   const serviceIds = service_id ? (Array.isArray(service_id) ? service_id : [service_id]) : [];
 
@@ -92,6 +94,15 @@ export default async function BookPage({
       : null;
 
   const identity = await getCurrentCustomer();
+  // 用電話登入、還沒綁 LINE 的客人：提示用 LINE 一鍵綁定（綁了才收得到預約確認通知）。
+  // 需要管理金鑰才查得到；查不到就當作不知道、不顯示提示
+  const adminForLine = identity ? getAdminClient() : null;
+  const lineBound = adminForLine
+    ? !!(
+        await adminForLine.from("customers").select("line_user_id").eq("id", identity!.customerId).maybeSingle()
+      ).data?.line_user_id
+    : true;
+  const bindLineUrl = `/api/line/login?returnTo=${encodeURIComponent("/book?success=1&linked=1")}`;
 
   const returnTo = `/book?${buildQuery(serviceIds, date ?? "", staff_id, partySize)}`;
   const lineLoginUrl = `/api/line/login?returnTo=${encodeURIComponent(returnTo)}`;
@@ -109,6 +120,21 @@ export default async function BookPage({
         <div className="p-6 rounded-xl bg-primary-light text-primary-dark text-center">
           <p className="text-lg font-semibold mb-2">預約已送出 🎉</p>
           <p className="text-sm">我們會盡快與您確認，請耐心等候設計師確認通知。</p>
+          {identity && !lineBound && (
+            <div className="mt-4 p-4 rounded-lg bg-white text-left text-sm ring-2 ring-green-300">
+              <p className="font-semibold mb-1">綁定 LINE，預約確認會直接通知您</p>
+              <p className="text-foreground/70 mb-3">用 LINE 登入一次就完成，不用再輸入電話。</p>
+              <a
+                href={bindLineUrl}
+                className="inline-block px-4 py-2 rounded-lg bg-[#06C755] text-white font-medium"
+              >
+                用 LINE 綁定
+              </a>
+            </div>
+          )}
+          {linked && lineBound && (
+            <p className="mt-3 text-sm font-medium text-green-700">LINE 綁定完成 ✓ 之後預約確認會從 LINE 通知您</p>
+          )}
           <div className="mt-4 p-3 rounded-lg bg-white/70 text-left text-sm">
             <p className="font-medium mb-1">想收到預約確認通知？</p>
             <p className="text-foreground/70">
@@ -401,6 +427,18 @@ export default async function BookPage({
           />
           <SubmitButton pendingText="儲存中…">確認手機號碼</SubmitButton>
         </form>
+      )}
+
+      {slots && identity && identity.phone && !lineBound && (
+        <div className="flex items-center justify-between gap-3 p-3 mb-4 rounded-lg bg-green-50 text-sm">
+          <span className="text-green-800">綁定 LINE，預約確認會直接通知您（用 LINE 登入一次就好）</span>
+          <a
+            href={`/api/line/login?returnTo=${encodeURIComponent(returnTo)}`}
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-[#06C755] text-white text-xs font-medium"
+          >
+            用 LINE 綁定
+          </a>
+        </div>
       )}
 
       {slots && identity && identity.phone && (
