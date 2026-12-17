@@ -144,7 +144,7 @@ export default async function BookPage({
       )}
       {error === "phone" && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 text-red-600">
-          手機號碼格式不對，請輸入 09 開頭的 10 碼手機號碼。
+          電話號碼格式不對。台灣手機請輸入 09 開頭 10 碼；外國號碼請加 +國碼（例如 +81 90-1234-5678）。
         </div>
       )}
       {error === "phone_failed" && (
@@ -326,7 +326,7 @@ export default async function BookPage({
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="手機號碼 *（例如 0912345678）"
+              placeholder="手機號碼 *（例如 0912345678，外國號碼請加 +國碼）"
               required
               className="border border-primary-light rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
             />
@@ -396,7 +396,7 @@ export default async function BookPage({
             inputMode="tel"
             autoComplete="tel"
             required
-            placeholder="手機號碼，例如 0912345678"
+            placeholder="手機號碼，例如 0912345678（外國號碼請加 +國碼）"
             className="border border-primary-light rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
           />
           <SubmitButton pendingText="儲存中…">確認手機號碼</SubmitButton>

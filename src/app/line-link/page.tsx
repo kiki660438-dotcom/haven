@@ -5,7 +5,7 @@ import SubmitButton from "../components/SubmitButton";
 import { linkLineByPhone } from "./actions";
 
 const ERRORS: Record<string, string> = {
-  phone: "電話號碼格式不對，請輸入 09 開頭的 10 碼手機號碼。",
+  phone: "電話號碼格式不對。台灣手機請輸入 09 開頭 10 碼；外國號碼請加 +國碼（例如 +81 90-1234-5678）。",
   bound: "這支電話已經綁定其他 LINE 帳號了，請直接聯絡店家幫您處理。",
   failed: "連結失敗，請再試一次，或直接聯絡店家。",
   expired: "登入已經過期，請回到預約頁重新用 LINE 登入。",
@@ -50,14 +50,14 @@ export default async function LineLinkPage({
           inputMode="tel"
           autoComplete="tel"
           required
-          placeholder="手機號碼，例如 0912345678"
+          placeholder="手機號碼，例如 0912345678（外國號碼請加 +國碼）"
           className="border border-primary-light rounded-lg px-3 py-2 focus:outline-none focus:border-primary"
         />
         <SubmitButton pendingText="連結中…">確認</SubmitButton>
       </form>
 
       <p className="mt-6 text-center text-xs text-foreground/50">
-        線上預約需要手機號碼，店家才知道是誰預約；沒有台灣手機號碼的話，請直接用 LINE 跟我們預約。
+        線上預約需要手機號碼，店家才知道是誰預約。外國號碼請在前面加 +國碼，例如 +81 90-1234-5678。
       </p>
     </main>
   );

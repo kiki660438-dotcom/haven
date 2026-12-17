@@ -199,7 +199,7 @@ export async function updateCustomerInfo(
 
   if (!name) return { ok: false, error: "姓名不能空白" };
   const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
-  if (phoneRaw && !phone) return { ok: false, error: "電話要是 09 開頭的 10 碼手機號碼（或留空）" };
+  if (phoneRaw && !phone) return { ok: false, error: "電話格式不對：台灣手機 09 開頭 10 碼，外國號碼請加 +國碼（或留空）" };
 
   const supabase = await createClient();
   if (phone) {

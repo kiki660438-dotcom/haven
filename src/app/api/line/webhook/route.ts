@@ -43,7 +43,7 @@ async function processEvent(event: LineEvent) {
   if (event.type === "follow" && event.replyToken) {
     await replyLineMessage(
       event.replyToken,
-      "歡迎加入 Haven Hair 中途髮廊！\n請回覆您的手機號碼（例如 0912345678），我們會幫您綁定會員，之後預約狀態會透過這裡通知您。"
+      "歡迎加入 Haven Hair 中途髮廊！\n請回覆您的手機號碼（例如 0912345678；外國號碼請加 +國碼，例如 +81 90-1234-5678），我們會幫您綁定會員，之後預約狀態會透過這裡通知您。"
     );
   }
 
@@ -98,7 +98,7 @@ async function processEvent(event: LineEvent) {
     if (digitCount >= 6 && /^[\d\s\-+()]+$/.test(text.trim())) {
       await replyLineMessage(
         event.replyToken,
-        "電話號碼錯誤，請重新輸入一次（需為 10 碼、09 開頭，例如 0912345678）"
+        "電話號碼錯誤，請重新輸入一次（台灣手機需為 09 開頭 10 碼，例如 0912345678；外國號碼請加 +國碼，例如 +81 90-1234-5678）"
       );
       return;
     }
@@ -113,7 +113,7 @@ async function processEvent(event: LineEvent) {
     // 剛好可以拿來觸及舊好友（他們本來就不會再收到 follow 事件的歡迎訊息）
     await replyLineMessage(
       event.replyToken,
-      "哈囉！歡迎光臨 Haven Hair 中途髮廊～目前預約系統正在轉換期，麻煩回覆您的手機號碼（例如 0912345678），幫您綁定帳號，之後預約狀態都會透過這裡通知您喔！"
+      "哈囉！歡迎光臨 Haven Hair 中途髮廊～目前預約系統正在轉換期，麻煩回覆您的手機號碼（例如 0912345678；外國號碼請加 +國碼），幫您綁定帳號，之後預約狀態都會透過這裡通知您喔！"
     );
   }
 }

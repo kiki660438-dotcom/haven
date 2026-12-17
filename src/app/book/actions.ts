@@ -407,7 +407,7 @@ export async function getStaffSlots(serviceIds: string[], date: string, staffId?
 
 export async function verifyPhone(formData: FormData) {
   const name = (formData.get("name") as string)?.trim();
-  // 一定要是手機號碼（09 開頭 10 碼，+886 也可以）；亂打的字（例如把名字打在電話欄）不能過
+  // 一定要是電話號碼（台灣 09 開頭 10 碼，或 +國碼 的外國號碼）；亂打的字（例如把名字打在電話欄）不能過
   const phone = normalizePhone((formData.get("phone") as string) ?? "");
   const birthday = (formData.get("birthday") as string) || null;
   const gender = (formData.get("gender") as string) || null;
