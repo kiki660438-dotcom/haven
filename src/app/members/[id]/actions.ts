@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { normalizePhone } from "@/lib/phone";
 
 export type RecordState = { ok: boolean; error?: string } | null;
 
@@ -176,4 +177,55 @@ export async function deleteCustomerSafely(customerId: string): Promise<DeleteSt
   revalidatePath("/customers");
   revalidatePath("/members");
   redirect("/customers");
+}
+
+export type CustomerInfoState = { ok: boolean; error?: string } | null;
+
+// 店家在會員頁修改客人基本資料（姓名、電話、Email、生日、性別、備註）。
+// 電話一定要是正確的手機號碼（或留空）；已經是別位客人的電話就不存，提示用「合併重複的客人」
+export async function updateCustomerInfo(
+  customerId: string,
+  _prev: CustomerInfoState,
+  formData: FormData
+): Promise<CustomerInfoState> {
+  const name = String(formData.get("name") ?? "").trim();
+  const phoneRaw = String(formData.get("phone") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim() || null;
+  const birthdayRaw = String(formData.get("birthday") ?? "");
+  const birthday = /^\d{4}-\d{2}-\d{2}$/.test(birthdayRaw) ? birthdayRaw : null;
+  const genderRaw = String(formData.get("gender") ?? "");
+  const gender = ["male", "female", "other"].includes(genderRaw) ? genderRaw : null;
+  const note = String(formData.get("note") ?? "").trim() || null;
+
+  if (!name) return { ok: false, error: "姓名不能空白" };
+  const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
+  if (phoneRaw && !phone) return { ok: false, error: "電話要是 09 開頭的 10 碼手機號碼（或留空）" };
+
+  const supabase = await createClient();
+  if (phone) {
+    const { data: others } = await supabase
+      .from("customers")
+      .select("id, name")
+      .eq("phone", phone)
+      .neq("id", customerId)
+      .limit(1);
+    if (others && others.length > 0) {
+      return {
+        ok: false,
+        error: `這支電話已經是「${others[0].name}」的了。如果是同一個人，請用下面的「合併重複的客人」合併。`,
+      };
+    }
+  }
+
+  const { error } = await supabase
+    .from("customers")
+    .update({ name, phone, email, birthday, gender, note })
+    .eq("id", customerId);
+  if (error) return { ok: false, error: `儲存失敗：${error.message}` };
+
+  revalidatePath(`/members/${customerId}`);
+  revalidatePath("/customers");
+  revalidatePath("/members");
+  revalidatePath("/appointments");
+  return { ok: true };
 }
