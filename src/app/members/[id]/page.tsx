@@ -4,6 +4,7 @@ import { getLineProfile } from "@/lib/line";
 import RecordsPanel, { type RecordRow } from "./RecordsPanel";
 import MergeCustomerPanel from "./MergeCustomerPanel";
 import DeleteCustomerButton from "./DeleteCustomerButton";
+import EditCustomerForm from "./EditCustomerForm";
 import OrdersList, { type OrderRow } from "../../orders/OrdersList";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { Phone, MessageSquare, CalendarPlus, ShoppingCart, ChevronLeft, Pencil } from "lucide-react";
@@ -60,10 +61,10 @@ export default async function MemberDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; merged?: string }>;
+  searchParams: Promise<{ tab?: string; merged?: string; edit?: string }>;
 }) {
   const { id } = await params;
-  const { tab, merged } = await searchParams;
+  const { tab, merged, edit } = await searchParams;
   const activeTab = TABS.some((t) => t.key === tab) ? (tab as string) : "info";
 
   const supabase = await createClient();
@@ -235,7 +236,7 @@ export default async function MemberDetailPage({
           </>
         )}
         <Link
-          href="/customers"
+          href={`/members/${customer.id}?edit=1`}
           className="inline-flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg border border-primary-light text-foreground/60 hover:bg-primary-light transition-colors"
         >
           <Pencil size={15} /> 編輯資料
@@ -277,7 +278,9 @@ export default async function MemberDetailPage({
         <div className="mb-4 p-3 rounded-xl bg-green-50 text-green-700 text-sm">已合併完成。</div>
       )}
 
-      {activeTab === "info" && (
+      {activeTab === "info" && edit && <EditCustomerForm customer={customer} />}
+
+      {activeTab === "info" && !edit && (
         <div className="grid grid-cols-2 gap-x-4 gap-y-4 p-4 border border-primary-light rounded-xl bg-white">
           <Field label="電話" value={customer.phone} />
           <Field label="性別" value={genderLabel[customer.gender ?? ""]} />
