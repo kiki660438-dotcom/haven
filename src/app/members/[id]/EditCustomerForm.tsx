@@ -38,7 +38,7 @@ export default function EditCustomerForm({
             type="tel"
             inputMode="tel"
             defaultValue={customer.phone ?? ""}
-            placeholder="0912345678"
+            placeholder="0912345678 或 +81 90…"
             className={field}
           />
         </label>
