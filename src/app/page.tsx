@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { createClient } from "@/lib/supabase-server";
+import { updateAppointmentStatus } from "./appointments/actions";
 import {
   LayoutDashboard,
   Users,
@@ -34,11 +36,80 @@ const cards: { href: string; title: string; desc: string; icon: LucideIcon }[] =
   { href: "/payroll", title: "業績薪資", desc: "依業績試算每位員工的抽成薪資", icon: Coins },
 ];
 
-export default function Home() {
+// 昨天這個時間以後的預約（剛過去一點的也還看得到）
+function sinceYesterday() {
+  return new Date(Date.now() - 86_400_000).toISOString();
+}
+
+const whenFmt = new Intl.DateTimeFormat("zh-TW", {
+  timeZone: "Asia/Taipei",
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export default async function Home() {
+  // 一打開系統就看到還沒確認的預約（客人線上送出的），可以直接在這裡確認
+  const supabase = await createClient();
+  const { data: pending } = await supabase
+    .from("appointments")
+    .select(
+      "id, start_time, party_size, note, customers(name, phone), services(name), appointment_services(services(name))"
+    )
+    .eq("status", "pending")
+    .gte("start_time", sinceYesterday())
+    .order("start_time", { ascending: true })
+    .limit(30);
+  const first = <T,>(v: T | T[] | null | undefined) => (Array.isArray(v) ? v[0] : v);
+
   return (
     <main className="max-w-5xl mx-auto p-8">
       <h1 className="text-3xl font-bold text-primary-dark mb-2">歡迎回來</h1>
-      <p className="text-foreground/70 mb-8">選擇一個功能開始</p>
+      <p className="text-foreground/70 mb-6">選擇一個功能開始</p>
+
+      {pending && pending.length > 0 && (
+        <section className="mb-8 p-4 rounded-xl border-2 border-amber-300 bg-amber-50">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-amber-800">待確認的預約（{pending.length}）</h2>
+            <Link href="/appointments?filter=pending" className="text-sm underline text-amber-800">
+              到預約管理處理
+            </Link>
+          </div>
+          <div className="flex flex-col gap-2">
+            {pending.map((a) => {
+              const c = first(a.customers);
+              const linked = (a.appointment_services ?? [])
+                .map((row) => first(row.services)?.name)
+                .filter(Boolean);
+              const services = linked.length > 0 ? linked : [first(a.services)?.name].filter(Boolean);
+              return (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-white">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {whenFmt.format(new Date(a.start_time))}　{c?.name}
+                      {(a.party_size ?? 1) > 1 && <span className="ml-1 text-xs text-orange-700">（{a.party_size} 位）</span>}
+                      <span className="ml-2 text-xs text-foreground/50">{c?.phone}</span>
+                    </p>
+                    <p className="text-sm text-foreground/60">{services.join("、")}</p>
+                    {a.note && <p className="text-xs text-foreground/50">備註：{a.note}</p>}
+                  </div>
+                  <form action={updateAppointmentStatus.bind(null, a.id, "confirmed", "/")}>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-lg bg-primary-dark text-white text-sm touch-manipulation"
+                    >
+                      確認
+                    </button>
+                  </form>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
         {cards.map((c) => {
           const Icon = c.icon;

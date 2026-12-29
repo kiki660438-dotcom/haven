@@ -20,7 +20,10 @@ function formatDateTime(iso: string) {
   return `${get("year")}/${get("month")}/${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
-export async function updateAppointmentStatus(id: string, status: string) {
+// returnTo：確認完要回到哪一頁（例如首頁的待確認清單）；沒給就照原本跳到那個月的月曆
+// （從表單直接呼叫時第三個參數會是表單資料 FormData，不是字串，要忽略）
+export async function updateAppointmentStatus(id: string, status: string, returnToArg?: string | FormData) {
+  const returnTo = typeof returnToArg === "string" ? returnToArg : undefined;
   const supabase = await createClient();
 
   // 取消前先記下原本的狀態：只有「原本還有效」的預約被取消才通知客人，避免重複點擊重複通知
@@ -58,6 +61,10 @@ export async function updateAppointmentStatus(id: string, status: string) {
     }
 
     // 確認完直接跳到那個月的月曆總覽，方便馬上看到整體排程
+    if (returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
+      revalidatePath("/");
+      redirect(returnTo);
+    }
     if (appointment) {
       const monthKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" })
         .format(new Date(appointment.start_time))
